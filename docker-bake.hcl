@@ -28,7 +28,7 @@ variable "TZ" {
 }
 // renovate: datasource=github-releases depName=neovim/neovim extractVersion=^(?<version>.*)$
 variable "NVIM_VERSION" {
-  default = "v0.12.6"
+  default = "v0.12.7"
 }
 // renovate: datasource=github-releases depName=dandavison/delta extractVersion=^(?<version>.*)$
 variable "DELTA_VERSION" {
