@@ -82,7 +82,7 @@ variable "D2_VERSION" {
 // stable release exists). registryUrls live in .github/renovate.json.
 // renovate: datasource=deb depName=rex
 variable "REX_VERSION" {
-  default = "0.1.0~alpha.2870"
+  default = "0.1.0~alpha.2889"
 }
 
 // renovate: datasource=rust-version depName=rust
