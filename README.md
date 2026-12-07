@@ -131,17 +131,18 @@ To rebuild images manually: trigger **Actions > Build and Push > Run workflow**.
 | --- | --- |
 | Elixir | 1.20.3 |
 | Erlang/OTP | 28.5.0.5 |
-| Rust | 1.97.1 |
+| Rust | 1.100.1 |
 | Debian | trixie-20260803-slim |
-| Neovim | v0.12.4 |
-| npm | 11.19.0 |
-| delta | 0.19.2 |
-| ripgrep | 15.2.0 |
-| bat | 0.26.1 |
-| omp | 17.3.7 |
-| git-graph | 0.8.0-3 |
-| d2 | 0.9.0 |
+| Neovim | v0.12.7 |
+| npm | 11.21.3 |
+| delta | 0.23.0 |
+| ripgrep | 16.0.0 |
+| bat | 0.27.0 |
+| omp | 19.4.4 |
+| git-graph | 0.8.3-1 |
+| d2 | 0.10.1 |
 | yazi | 26.9.1 |
+| rex | 1.0.2~alpha.3043 |
 <!-- versions:end -->
 
 *Generated at release time by `scripts/gen-readme-versions.sh`.*
