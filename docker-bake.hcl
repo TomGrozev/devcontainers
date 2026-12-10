@@ -76,7 +76,7 @@ variable "GIT_GRAPH_VERSION" {
 }
 // renovate: datasource=github-releases depName=terrastruct/d2 extractVersion=^v(?<version>.+)$
 variable "D2_VERSION" {
-  default = "0.10.1"
+  default = "0.11.0"
 }
 // Rex terminal server, from Superlogical's apt repo (snapshot channel until a
 // stable release exists). registryUrls live in .github/renovate.json.
