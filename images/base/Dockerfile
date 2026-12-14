@@ -28,31 +28,25 @@ ARG MIAO_VERSION
 ARG YAZI_VERSION
 # renovate: datasource=deb depName=git-graph
 ARG GIT_GRAPH_VERSION
-# renovate: datasource=github-releases depName=terrastruct/d2 extractVersion=^v(?<version>.+)$
-ARG D2_VERSION
+# renovate: datasource=github-releases depName=typst/typst extractVersion=^v(?<version>.+)$
+ARG TYPST_VERSION
+# renovate: datasource=github-releases depName=lycheeverse/lychee extractVersion=^v(?<version>.+)$
+ARG LYCHEE_VERSION
+# renovate: datasource=npm depName=markdownlint-cli2
+ARG MDLINT_VERSION
+# renovate: datasource=forgejo-releases depName=forgejo-contrib/forgejo-cli registryUrl=https://codeberg.org
+ARG FORGEJO_CLI_VERSION
 # renovate: datasource=deb depName=rex
 ARG REX_VERSION
 
 FROM debian:${DEBIAN_VERSION}
 
-# Re-declare args for use in this stage
+# Only the args this stage needs before its first RUN are re-declared here.
+# Every other version ARG is declared immediately above the RUN that first uses
+# it: BuildKit folds an ARG into the cache key of every following RUN, so one
+# pin bump here would otherwise evict every later layer.
 ARG DEBIAN_VERSION
 ARG TZ
-ARG NVIM_VERSION
-ARG DELTA_VERSION
-ARG RIPGREP_VERSION
-ARG BAT_VERSION
-ARG OMP_VERSION
-ARG ZELLIJ_VERSION
-ARG BUN_VERSION
-ARG NPM_VERSION
-ARG FD_VERSION
-ARG MIAO_VERSION
-ARG YAZI_VERSION
-ARG GIT_GRAPH_VERSION
-ARG D2_VERSION
-ARG REX_VERSION
-ARG TARGETARCH
 
 ENV DEBIAN_FRONTEND=noninteractive \
     TZ=${TZ} \
@@ -80,17 +74,20 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     ca-certificates \
     jq \
     locales \
-    gcc \
-    make \
     pip \
     pipx \
     openssh-client \
-    libc-dev \
     build-essential \
-    g++ \
     gpg \
     gpg-agent \
     zoxide \
+    xz-utils \
+    poppler-utils \
+    librsvg2-bin \
+    imagemagick \
+    fonts-inter \
+    fonts-jetbrains-mono \
+    fonts-noto-color-emoji \
     && sed -i 's/^# *en_AU.UTF-8/en_AU.UTF-8/' /etc/locale.gen \
     && locale-gen en_AU.UTF-8 \
     && ln -snf /usr/share/zoneinfo/${TZ} /etc/localtime \
@@ -139,6 +136,8 @@ RUN groupadd --gid 1000 dev \
     && chmod 0440 /etc/sudoers.d/dev
 
 # Install Neovim (multi-arch)
+ARG TARGETARCH
+ARG NVIM_VERSION
 RUN case "${TARGETARCH}" in \
     amd64) NvimArch="x86_64" ;; \
     arm64) NvimArch="arm64" ;; \
@@ -151,7 +150,12 @@ RUN case "${TARGETARCH}" in \
     && ln -sf /opt/nvim/bin/nvim /usr/local/bin/nvim \
     && rm /tmp/nvim.tar.gz
 
-# zsh skeleton, directories, ownership, Coder rootless pod support
+# zsh skeleton, directories, ownership, Coder rootless pod support.
+# The trailing safe.directory entry is written with `--system` so every user in
+# the image gets it. A `--global` write would land in /root/.gitconfig, because
+# this part of the build runs as root, and `dev` never reads it. A bind mount or
+# a re-owned workspace (host UID differs from the container user) then fails the
+# ownership check with "dubious ownership".
 USER root
 RUN mkdir -p /etc/zsh \
     && printf '%s\n' \
@@ -167,9 +171,11 @@ RUN mkdir -p /etc/zsh \
     && touch /etc/gitconfig && chown dev:dev /etc/gitconfig \
     && chown dev:dev /usr/local/bin \
     && chown -R dev:dev /home/dev /run/user/1000 \
-    && chsh -s /bin/zsh dev
+    && chsh -s /bin/zsh dev \
+    && git config --system --add safe.directory '*'
 
 # Install bun (JavaScript runtime & toolkit)
+ARG BUN_VERSION
 RUN case "${TARGETARCH}" in \
     amd64) BunArch="x64" ;; \
     arm64) BunArch="aarch64" ;; \
@@ -194,6 +200,7 @@ RUN case "${TARGETARCH}" in \
 # resolve to the wrapper. /usr/local/lib is root-owned, so this runs as root —
 # dev's global installs go to NPM_CONFIG_PREFIX (/home/dev/.local) instead.
 USER root
+ARG NPM_VERSION
 RUN mkdir -p /usr/local/lib/bun-node \
     && ln -sf /usr/local/bin/bun /usr/local/lib/bun-node/node \
     && printf '%s\n' \
@@ -212,7 +219,17 @@ RUN mkdir -p /usr/local/lib/bun-node \
     && node --version \
     && npm --version
 
+# markdownlint-cli2 lints the Markdown these images exist to produce. Global
+# installs honour NPM_CONFIG_PREFIX (dev's own prefix, set above), so it is
+# overridden to put the tool in /usr/local beside node, root-owned.
+ARG MDLINT_VERSION
+RUN --mount=type=cache,target=/root/.npm \
+    NPM_CONFIG_PREFIX=/usr/local npm install -g markdownlint-cli2@${MDLINT_VERSION} \
+    && markdownlint-cli2 --version \
+    && rm -rf /tmp/* /root/.npm/_logs
+
 # Install delta (syntax-highlighting pager for git)
+ARG DELTA_VERSION
 RUN case "${TARGETARCH}" in \
     amd64) DeltaArch="x86_64-unknown-linux-musl" ;; \
     arm64) DeltaArch="aarch64-unknown-linux-gnu" ;; \
@@ -226,6 +243,7 @@ RUN case "${TARGETARCH}" in \
     && rm -rf /tmp/delta*
 
 # Install ripgrep (fast search tool)
+ARG RIPGREP_VERSION
 RUN case "${TARGETARCH}" in \
     amd64) RgArch="x86_64"; RgLibc="unknown-linux-musl" ;; \
     arm64) RgArch="aarch64"; RgLibc="unknown-linux-gnu" ;; \
@@ -239,6 +257,7 @@ RUN case "${TARGETARCH}" in \
     && rm -rf /tmp/ripgrep*
 
 # Install bat (syntax-highlighting cat)
+ARG BAT_VERSION
 RUN case "${TARGETARCH}" in \
     amd64) BatArch="x86_64-unknown-linux-musl" ;; \
     arm64) BatArch="aarch64-unknown-linux-gnu" ;; \
@@ -252,6 +271,7 @@ RUN case "${TARGETARCH}" in \
     && rm -rf /tmp/bat*
 
 # Install zellij (terminal workspace)
+ARG ZELLIJ_VERSION
 RUN case "${TARGETARCH}" in \
     amd64) ZellijArch="x86_64-unknown-linux-musl" ;; \
     arm64) ZellijArch="aarch64-unknown-linux-musl" ;; \
@@ -264,6 +284,7 @@ RUN case "${TARGETARCH}" in \
     && rm /tmp/zellij.tar.gz
 
 # Install fd (modern find)
+ARG FD_VERSION
 RUN case "${TARGETARCH}" in \
     amd64) FdArch="x86_64-unknown-linux-musl" ;; \
     arm64) FdArch="aarch64-unknown-linux-gnu" ;; \
@@ -277,6 +298,7 @@ RUN case "${TARGETARCH}" in \
     && rm -rf /tmp/fd*
 
 # Install yazi (terminal file manager) with its `ya` companion CLI
+ARG YAZI_VERSION
 RUN case "${TARGETARCH}" in \
     amd64) YaziArch="x86_64-unknown-linux-gnu" ;; \
     arm64) YaziArch="aarch64-unknown-linux-gnu" ;; \
@@ -290,42 +312,71 @@ RUN case "${TARGETARCH}" in \
     && yazi --version \
     && rm -rf /tmp/yazi*
 
-# Install d2 (diagram scripting language)
+# Install typst (typesetting engine for documentation and PDF output)
+ARG TYPST_VERSION
 RUN case "${TARGETARCH}" in \
-    amd64|arm64) D2Arch="${TARGETARCH}" ;; \
+    amd64) TypstArch="x86_64" ;; \
+    arm64) TypstArch="aarch64" ;; \
     *) echo "Unsupported arch: ${TARGETARCH}" && exit 1 ;; \
     esac \
-    && curl -fsSL -o /tmp/d2.tar.gz \
-    "https://github.com/terrastruct/d2/releases/download/v${D2_VERSION}/d2-v${D2_VERSION}-linux-${D2Arch}.tar.gz" \
-    && tar -xzf /tmp/d2.tar.gz -C /tmp/ \
-    && mv /tmp/d2-v${D2_VERSION}/bin/d2 /usr/local/bin/ \
-    && chmod +x /usr/local/bin/d2 \
-    && d2 --version \
-    && rm -rf /tmp/d2*
+    && curl -fsSL -o /tmp/typst.tar.xz \
+    "https://github.com/typst/typst/releases/download/v${TYPST_VERSION}/typst-${TypstArch}-unknown-linux-musl.tar.xz" \
+    && tar -xJf /tmp/typst.tar.xz -C /tmp/ \
+    && mv /tmp/typst-${TypstArch}-unknown-linux-musl/typst /usr/local/bin/ \
+    && chmod +x /usr/local/bin/typst \
+    && typst --version \
+    && rm -rf /tmp/typst*
 
-# Git safe directory, written to /etc/gitconfig so every user in the image
-# gets it. A `--global` write here lands in /root/.gitconfig, because this part
-# of the build runs as root, and `dev` never reads it. A bind mount or a
-# re-owned workspace (host UID differs from the container user) then fails the
-# ownership check with "dubious ownership".
-RUN git config --system --add safe.directory '*'
+# Install lychee (link checker for documentation). Each release publishes a
+# .sha256 beside the tarball, so verify it before extracting; the tarball keeps
+# its upstream name so the checksum file's recorded name matches.
+ARG LYCHEE_VERSION
+RUN case "${TARGETARCH}" in \
+    amd64) LycheeArch="x86_64" ;; \
+    arm64) LycheeArch="aarch64" ;; \
+    *) echo "Unsupported arch: ${TARGETARCH}" && exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/lychee-${LycheeArch}-unknown-linux-musl.tar.gz \
+    "https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}/lychee-${LycheeArch}-unknown-linux-musl.tar.gz" \
+    && curl -fsSL -o /tmp/lychee-${LycheeArch}-unknown-linux-musl.tar.gz.sha256 \
+    "https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}/lychee-${LycheeArch}-unknown-linux-musl.tar.gz.sha256" \
+    && (cd /tmp && sha256sum -c lychee-${LycheeArch}-unknown-linux-musl.tar.gz.sha256) \
+    && tar -xzf /tmp/lychee-${LycheeArch}-unknown-linux-musl.tar.gz -C /tmp/ \
+    && mv /tmp/lychee-${LycheeArch}-unknown-linux-musl/lychee /usr/local/bin/ \
+    && chmod +x /usr/local/bin/lychee \
+    && lychee --version \
+    && rm -rf /tmp/lychee*
+
+# Install fj (Forgejo CLI, the gh/glab equivalent). Upstream publishes no
+# checksum for these flat tarballs, so the pinned version is the only anchor.
+ARG FORGEJO_CLI_VERSION
+RUN case "${TARGETARCH}" in \
+    amd64) FjArch="x86_64" ;; \
+    arm64) FjArch="aarch64" ;; \
+    *) echo "Unsupported arch: ${TARGETARCH}" && exit 1 ;; \
+    esac \
+    && curl -fsSL -o /tmp/fj.tar.gz \
+    "https://codeberg.org/forgejo-contrib/forgejo-cli/releases/download/${FORGEJO_CLI_VERSION}/forgejo-cli-${FjArch}-linux.tar.gz" \
+    && tar -xzf /tmp/fj.tar.gz -C /usr/local/bin/ \
+    && chmod +x /usr/local/bin/fj \
+    && fj version \
+    && rm /tmp/fj.tar.gz
 
 # Coder rootless pod support: replace su with passthrough wrapper
 USER root
 RUN mv /usr/bin/su /usr/bin/su.real && \
     ln -sf /usr/bin/su.real /usr/sbin/su.real 2>/dev/null || true
 COPY shared/su-wrapper.sh /usr/bin/su
-RUN chmod 755 /usr/bin/su
 USER dev
 
 # Coder rootless pod support: replace sudo with passthrough wrapper
 USER root
 RUN mv /usr/bin/sudo /usr/bin/sudo.real
 COPY shared/sudo-wrapper.sh /usr/bin/sudo
-RUN chmod 755 /usr/bin/sudo
 USER dev
 
 # Install omp (Oh My Pi coding agent, multi-arch)
+ARG OMP_VERSION
 RUN case "${TARGETARCH}" in \
     amd64) OmpArch="x64" ;; \
     arm64) OmpArch="arm64" ;; \
@@ -340,6 +391,7 @@ RUN case "${TARGETARCH}" in \
 # `miao-server` (per-host daemon hosting the libshpool pty pool). The daemon's
 # `launch`/`attach`/`daemon ensure` entrypoints are what the Coder template's
 # Start buttons drive; both binaries are published per-arch in the same release.
+ARG MIAO_VERSION
 RUN case "${TARGETARCH}" in \
     amd64) MiaoTriple="x86_64-unknown-linux-gnu" ;; \
     arm64) MiaoTriple="aarch64-unknown-linux-gnu" ;; \
@@ -365,6 +417,7 @@ WORKDIR /home/dev/workspace
 # resolve from trixie. Renovate: datasource=deb, suite=forky — see
 # .github/renovate.json.
 USER root
+ARG GIT_GRAPH_VERSION
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     set -e \
@@ -379,6 +432,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # it). The apt pin outranks Debian's unrelated Perl package also named `rex`.
 # The package also installs the xterm-rex terminfo and the ssh TERM fallback;
 # its systemd units stay unused since the container has no init.
+ARG REX_VERSION
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     set -e \

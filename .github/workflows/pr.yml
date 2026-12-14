@@ -15,11 +15,14 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
-      - name: Build base image (single arch, load into Docker)
+      # One bake for every target: bake deduplicates the shared base/image
+      # stages across targets, and `load: true` puts all five images into the
+      # local daemon so the smoke tests below just run them.
+      - name: Build all images (single arch, load into Docker)
         uses: docker/bake-action@v7
         with:
           source: .
-          targets: base
+          targets: all
           set: |
             *.platform=linux/amd64
           load: true
@@ -46,15 +49,6 @@ jobs:
           docker run --rm ghcr.io/tomgrozev/devcontainer-base:latest sh -c 'test "$(git config --get-all safe.directory)" = "*"'
           echo "=== User and wrapper tests passed ==="
 
-      - name: Build Elixir image (single arch, load into Docker)
-        uses: docker/bake-action@v7
-        with:
-          source: .
-          targets: elixir
-          set: |
-            *.platform=linux/amd64
-          load: true
-
       - name: Smoke test — Elixir toolchain
         run: |
           set -e
@@ -64,15 +58,6 @@ jobs:
           docker run --rm ghcr.io/tomgrozev/devcontainer-elixir:latest mix help
           echo "=== Elixir toolchain verified ==="
 
-      - name: Build Rust image (single arch, load into Docker)
-        uses: docker/bake-action@v7
-        with:
-          source: .
-          targets: rust
-          set: |
-            *.platform=linux/amd64
-          load: true
-
       - name: Smoke test — Rust toolchain
         run: |
           set -e
@@ -80,15 +65,6 @@ jobs:
           docker run --rm ghcr.io/tomgrozev/devcontainer-rust:latest cargo -V
           docker run --rm ghcr.io/tomgrozev/devcontainer-rust:latest cargo new /tmp/smoke-test && cd /tmp/smoke-test && cargo b && cd / && rm -rf /tmp/smoke-test
           echo "=== Rust toolchain verified ==="
-
-      - name: Build Elixir agent image (single arch, load into Docker)
-        uses: docker/bake-action@v7
-        with:
-          source: .
-          targets: agent-elixir
-          set: |
-            *.platform=linux/amd64
-          load: true
 
       - name: Smoke test — Kelos agent interface (Elixir)
         run: |
@@ -108,15 +84,6 @@ jobs:
           # mix cannot install an archive there.
           docker run --rm ghcr.io/tomgrozev/devcontainer-agent-elixir:latest sh -c 'mkdir -p "$MIX_HOME/archives" "$HEX_HOME"'
           echo "=== Kelos agent interface verified ==="
-
-      - name: Build Rust agent image (single arch, load into Docker)
-        uses: docker/bake-action@v7
-        with:
-          source: .
-          targets: agent-rust
-          set: |
-            *.platform=linux/amd64
-          load: true
 
       # The agent Dockerfile is shared, so this only proves the second language
       # layer (Rust) plus the agent layer's presence.

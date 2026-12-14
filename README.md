@@ -21,8 +21,10 @@ All images except the agent images run as user `dev` (UID/GID 1000), shell `/bin
 - Debian trixie-slim
 - `node` (Bun via a thin wrapper) + npm/npx standalone + GitHub CLI
 - Neovim (multi-arch, `/opt/nvim`)
-- delta, ripgrep, bat, omp, git-graph, d2, yazi, rex (system binaries on PATH)
-- apt packages: build-essential, gcc, g++, git, file, jq, fzf, zsh, gpg, openssh-client, curl, ca-certificates, procps, sudo, unzip, zoxide, tmux, locales
+- delta, ripgrep, bat, omp, git-graph, typst, lychee, markdownlint-cli2, yazi, rex (system binaries on PATH)
+- apt packages: build-essential, gcc, g++, git, file, jq, fzf, zsh, gpg, openssh-client, curl, ca-certificates, procps, sudo, unzip, zoxide, tmux, locales, xz-utils, poppler-utils, librsvg2-bin, imagemagick, fonts-inter, fonts-jetbrains-mono, fonts-noto-color-emoji
+- Docs toolchain: typst for PDF output; lychee and markdownlint-cli2 for link and markdown checks; poppler-utils (`pdftotext`) and librsvg2-bin (`rsvg-convert`) for PDF text and SVG conversion; `fonts-inter`, `fonts-jetbrains-mono` and `fonts-noto-color-emoji` for rendering. pandoc is deliberately absent (191 MiB), as is any texlive tree, `fonts-noto-cjk` and ghostscript.
+- Forgejo CLI (`fj`) for Forgejo/Codeberg API access from scripts
 - Chromium runtime libraries so `omp`'s browser tool can launch its bundled browser (NSS/NSPR, ATK, AT-SPI, CUPS, ALSA, Mesa/GBM, X11, Pango, Cairo)
 - Rootless `su`/`sudo` passthrough wrappers
 - User `dev` UID/GID 1000, `/etc/zsh/zshrc` skeleton
@@ -140,7 +142,10 @@ To rebuild images manually: trigger **Actions > Build and Push > Run workflow**.
 | bat | 0.26.1 |
 | omp | 17.3.7 |
 | git-graph | 0.8.0-3 |
-| d2 | 0.9.0 |
+| typst | 0.15.1 |
+| lychee | 0.24.2 |
+| markdownlint-cli2 | 0.24.2 |
+| fj | 0.7.0 |
 | yazi | 26.9.1 |
 <!-- versions:end -->
 

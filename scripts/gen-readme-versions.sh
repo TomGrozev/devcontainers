@@ -23,7 +23,11 @@ ripgrep=$(echo "$json" | jq -r '.target.elixir.args.RIPGREP_VERSION // "?"')
 bat=$(echo "$json" | jq -r '.target.elixir.args.BAT_VERSION // "?"')
 omp=$(echo "$json" | jq -r '.target.elixir.args.OMP_VERSION // "?"')
 gitgraph=$(echo "$json" | jq -r '.target.elixir.args.GIT_GRAPH_VERSION // "?"')
-d2=$(echo "$json" | jq -r '.target.elixir.args.D2_VERSION // "?"')
+typst=$(echo "$json" | jq -r '.target.elixir.args.TYPST_VERSION // "?"')
+lychee=$(echo "$json" | jq -r '.target.elixir.args.LYCHEE_VERSION // "?"')
+mdlint=$(echo "$json" | jq -r '.target.elixir.args.MDLINT_VERSION // "?"')
+# The bake pin keeps upstream's `v` so the release URL works; the table doesn't.
+fj=$(echo "$json" | jq -r '.target.elixir.args.FORGEJO_CLI_VERSION // "?"' | sed 's/^v//')
 yazi=$(echo "$json" | jq -r '.target.elixir.args.YAZI_VERSION // "?"')
 rex=$(echo "$json" | jq -r '.target.elixir.args.REX_VERSION // "?"')
 
@@ -40,7 +44,10 @@ table="| Component | Version |
 | bat | ${bat} |
 | omp | ${omp} |
 | git-graph | ${gitgraph} |
-| d2 | ${d2} |
+| typst | ${typst} |
+| lychee | ${lychee} |
+| markdownlint-cli2 | ${mdlint} |
+| fj | ${fj} |
 | yazi | ${yazi} |
 | rex | ${rex} |"
 

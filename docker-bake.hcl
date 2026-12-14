@@ -20,8 +20,17 @@ variable "ELIXIR_VERSION" {
 variable "OTP_VERSION" {
   default = "28.5.0.5"
 }
+// Dated point release on purpose: Renovate cannot follow debian's dated tags
+// safely, so this pin is bumped by hand. A stale base costs twice, because the
+// apt RUN upgrades libc/libssl to the current point release while the base
+// layer keeps shipping the old copies.
+//
+// The elixir stage also reads this pin, as
+// hexpm/elixir:...-debian-<pin>, and hexpm publishes only some Debian points.
+// Move this only to a point that hexpm has for the ELIXIR_VERSION and
+// OTP_VERSION pair below.
 variable "DEBIAN_VERSION" {
-  default = "trixie-20260803-slim"
+  default = "trixie-20260824-slim"
 }
 variable "TZ" {
   default = "Australia/Sydney"
@@ -74,9 +83,21 @@ variable "YAZI_VERSION" {
 variable "GIT_GRAPH_VERSION" {
   default = "0.9.1-1"
 }
-// renovate: datasource=github-releases depName=terrastruct/d2 extractVersion=^v(?<version>.+)$
-variable "D2_VERSION" {
-  default = "0.11.0"
+// renovate: datasource=github-releases depName=typst/typst extractVersion=^v(?<version>.+)$
+variable "TYPST_VERSION" {
+  default = "0.15.1"
+}
+// renovate: datasource=github-releases depName=lycheeverse/lychee extractVersion=^v(?<version>.+)$
+variable "LYCHEE_VERSION" {
+  default = "0.24.2"
+}
+// renovate: datasource=npm depName=markdownlint-cli2
+variable "MDLINT_VERSION" {
+  default = "0.24.2"
+}
+// renovate: datasource=forgejo-releases depName=forgejo-contrib/forgejo-cli registryUrl=https://codeberg.org
+variable "FORGEJO_CLI_VERSION" {
+  default = "v0.7.0"
 }
 // Rex terminal server, from Superlogical's apt repo (snapshot channel until a
 // stable release exists). registryUrls live in .github/renovate.json.
@@ -115,7 +136,10 @@ function "common_args" {
     MIAO_VERSION     = "${MIAO_VERSION}"
     YAZI_VERSION     = "${YAZI_VERSION}"
     GIT_GRAPH_VERSION = "${GIT_GRAPH_VERSION}"
-    D2_VERSION       = "${D2_VERSION}"
+    TYPST_VERSION    = "${TYPST_VERSION}"
+    LYCHEE_VERSION   = "${LYCHEE_VERSION}"
+    MDLINT_VERSION   = "${MDLINT_VERSION}"
+    FORGEJO_CLI_VERSION = "${FORGEJO_CLI_VERSION}"
     REX_VERSION      = "${REX_VERSION}"
   }
 }
@@ -221,8 +245,8 @@ target "rust" {
 // The agent layer is one Dockerfile over a variable base. Everything it adds —
 // the Kelos entrypoint — is language-independent, so it layers on whichever
 // language image bake points the `base` context at. Adding a language is a target
-// that inherits `agent-elixir` and overrides `contexts.base`; the Dockerfile
-// never changes.
+// that inherits `agent-elixir` and overrides `contexts.base` plus both cache
+// scopes; the Dockerfile never changes.
 
 target "agent-elixir" {
   dockerfile  = "images/agent/Dockerfile"
@@ -249,11 +273,15 @@ target "agent-elixir" {
   )
 }
 
-// Rust agent: identical Dockerfile, pins, platforms, args and cache — inherited
-// from `agent-elixir` — so only the base context, labels and tags are restated.
+// Rust agent: identical Dockerfile, pins, platforms and args, inherited from
+// `agent-elixir`. The base context and the cache scope are restated: both agent
+// targets export mode=max into one GHA backend, so a shared scope would let the
+// last writer evict the other target's cache records.
 target "agent-rust" {
   inherits = ["agent-elixir"]
   contexts = { base = "target:rust" }
+  cache-from = ["type=gha,scope=agent-rust"]
+  cache-to   = ["type=gha,scope=agent-rust,mode=max"]
 
   labels = merge(
     common_labels("devcontainer-agent-rust", "Unattended omp agent container on the Rust language image — runs as UID 61100"),
