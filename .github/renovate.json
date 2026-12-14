@@ -9,11 +9,12 @@
         "/^images\\/[^\\/]+\\/Dockerfile$/"
       ],
       "matchStrings": [
-        "# renovate: datasource=(?<datasource>[^\\s]+) depName=(?<depName>[^\\s]+) extractVersion=(?<extractVersion>[^\\s]+)\\nARG (?<varName>[A-Z_]+)_VERSION=(?<currentValue>[^\\s]+)"
+        "# renovate: datasource=(?<datasource>[^\\s]+) depName=(?<depName>[^\\s]+) extractVersion=(?<extractVersion>[^\\s]+)( registryUrl=(?<registryUrl>[^\\s]+))?\\nARG (?<varName>[A-Z_]+)_VERSION=(?<currentValue>[^\\s]+)"
       ],
       "datasourceTemplate": "{{{datasource}}}",
       "depNameTemplate": "{{{depName}}}",
-      "extractVersionTemplate": "{{{extractVersion}}}"
+      "extractVersionTemplate": "{{{extractVersion}}}",
+      "registryUrlTemplate": "{{{registryUrl}}}"
     },
     {
       "customType": "regex",
@@ -22,11 +23,12 @@
         "/^docker-bake\\.hcl$/"
       ],
       "matchStrings": [
-        "\\/\\/ renovate: datasource=(?<datasource>[^\\s]+) depName=(?<depName>[^\\s]+)( extractVersion=(?<extractVersion>[^\\s]+))?\\nvariable \"(?<varName>[^\"]+)\" \\{\\n\\s+default = \"(?<currentValue>[^\"]+)\""
+        "\\/\\/ renovate: datasource=(?<datasource>[^\\s]+) depName=(?<depName>[^\\s]+)( extractVersion=(?<extractVersion>[^\\s]+))?( registryUrl=(?<registryUrl>[^\\s]+))?\\nvariable \"(?<varName>[^\"]+)\" \\{\\n\\s+default = \"(?<currentValue>[^\"]+)\""
       ],
       "datasourceTemplate": "{{{datasource}}}",
       "depNameTemplate": "{{{depName}}}",
-      "extractVersionTemplate": "{{{extractVersion}}}"
+      "extractVersionTemplate": "{{{extractVersion}}}",
+      "registryUrlTemplate": "{{{registryUrl}}}"
     },
     {
       "customType": "regex",
