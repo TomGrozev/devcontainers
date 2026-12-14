@@ -24,8 +24,13 @@ variable "OTP_VERSION" {
 // safely, so this pin is bumped by hand. A stale base costs twice, because the
 // apt RUN upgrades libc/libssl to the current point release while the base
 // layer keeps shipping the old copies.
+//
+// The elixir stage also reads this pin, as
+// hexpm/elixir:...-debian-<pin>, and hexpm publishes only some Debian points.
+// Move this only to a point that hexpm has for the ELIXIR_VERSION and
+// OTP_VERSION pair below.
 variable "DEBIAN_VERSION" {
-  default = "trixie-20261123-slim"
+  default = "trixie-20260824-slim"
 }
 variable "TZ" {
   default = "Australia/Sydney"
