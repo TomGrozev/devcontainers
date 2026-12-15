@@ -1,7 +1,7 @@
 #!/bin/sh
 # su-passthrough: Wrapper for su(1) in rootless DevPod containers
 #
-# When the container already runs as the target user (UID 1000/dev),
+# When the container already runs as the target user (UID 1000/user),
 # switching to that user is a no-op. This wrapper just executes the
 # command directly, avoiding the need for CAP_SETUID/CAP_SETGID
 # capabilities that would otherwise be required by the real su binary.

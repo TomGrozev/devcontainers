@@ -18,8 +18,8 @@ ARG OMP_VERSION
 ARG ZELLIJ_VERSION
 # renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>.+)$
 ARG BUN_VERSION
-# renovate: datasource=npm depName=npm
-ARG NPM_VERSION
+# renovate: datasource=node-version depName=node
+ARG NODE_VERSION
 # renovate: datasource=github-releases depName=sharkdp/fd extractVersion=^v(?<version>.+)$
 ARG FD_VERSION
 # renovate: datasource=github-releases depName=hyperlogue/captain-miao extractVersion=^v(?<version>.+)$
@@ -53,8 +53,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LANG=en_AU.UTF-8 \
     EDITOR=nvim \
     VISUAL=nvim \
-    NPM_CONFIG_PREFIX=/home/dev/.local \
-    PATH="/home/dev/.local/bin:${PATH}"
+    NPM_CONFIG_PREFIX=/home/user/.local \
+    PATH="/home/user/.local/bin:${PATH}"
 
 # System packages, locale, timezone, GitHub CLI
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
@@ -129,11 +129,15 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     libcairo2 \
     && rm -rf /tmp/* /var/tmp/*
 
-# Create dev user
-RUN groupadd --gid 1000 dev \
-    && useradd --uid 1000 --gid 1000 --shell /bin/zsh --create-home dev \
-    && echo "dev ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/dev \
-    && chmod 0440 /etc/sudoers.d/dev
+# Create the workspace user. /home/dev is a link to the home because workspaces
+# created before the rename from `dev` carry that path in their home volume:
+# dotfiles symlinks, git config, shell history, tool caches. The link keeps
+# every one of them resolving without rewriting the volume.
+RUN groupadd --gid 1000 user \
+    && useradd --uid 1000 --gid 1000 --shell /bin/zsh --create-home user \
+    && ln -s /home/user /home/dev \
+    && echo "user ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/user \
+    && chmod 0440 /etc/sudoers.d/user
 
 # Install Neovim (multi-arch)
 ARG TARGETARCH
@@ -153,7 +157,7 @@ RUN case "${TARGETARCH}" in \
 # zsh skeleton, directories, ownership, Coder rootless pod support.
 # The trailing safe.directory entry is written with `--system` so every user in
 # the image gets it. A `--global` write would land in /root/.gitconfig, because
-# this part of the build runs as root, and `dev` never reads it. A bind mount or
+# this part of the build runs as root, and `user` never reads it. A bind mount or
 # a re-owned workspace (host UID differs from the container user) then fails the
 # ownership check with "dubious ownership".
 USER root
@@ -166,12 +170,13 @@ RUN mkdir -p /etc/zsh \
     && chown root:root /etc/zsh/zshrc \
     && chmod 644 /etc/zsh/zshrc \
     && mkdir -p \
-    /home/dev/.local/bin \
+    /home/user/.config \
+    /home/user/.local/bin \
     /run/user/1000/gnupg \
-    && touch /etc/gitconfig && chown dev:dev /etc/gitconfig \
-    && chown dev:dev /usr/local/bin \
-    && chown -R dev:dev /home/dev /run/user/1000 \
-    && chsh -s /bin/zsh dev \
+    && touch /etc/gitconfig && chown user:user /etc/gitconfig \
+    && chown user:user /usr/local/bin \
+    && chown -R user:user /home/user /run/user/1000 \
+    && chsh -s /bin/zsh user \
     && git config --system --add safe.directory '*'
 
 # Install bun (JavaScript runtime & toolkit)
@@ -188,39 +193,36 @@ RUN case "${TARGETARCH}" in \
     && chmod +x /usr/local/bin/bun \
     && rm -rf /tmp/bun*
 
-# node is bun: bun is a node-compatible runtime (node-style process.version,
-# N-API addons), so the image carries one JavaScript runtime instead of two.
-# Bun switches to Node mode only when argv[0] is named `node`, hence the
-# symlink in /usr/local/lib/bun-node. In that mode bun rejects `--version`/`-v`,
-# which tools use to probe node, so the /usr/local/bin/node wrapper answers
-# those itself and hands everything else to the symlink.
-# ponytail: other node-only CLI flags bun lacks still fail; install real node
-# (NodeSource apt repo) if a tool needs them.
-# npm is the standalone registry tarball; its `#!/usr/bin/env node` shebangs
-# resolve to the wrapper. /usr/local/lib is root-owned, so this runs as root —
-# dev's global installs go to NPM_CONFIG_PREFIX (/home/dev/.local) instead.
+# Node.js from the official release tarball, checked against the release's
+# SHASUMS256.txt. Bun is not used as node: under that name it drops the first
+# argument after an `-e` script and lacks node-only CLI flags, so scripts that
+# work on a host with real node failed here. The tarball carries the matching
+# npm and npx. --no-same-owner keeps the files root-owned rather than taking the
+# UID the release was packed with, and --no-overwrite-dir leaves /usr/local/bin
+# owned by the user. The C headers (65 MiB) are left out: node-gyp downloads
+# them for the running version when a native addon builds.
 USER root
-ARG NPM_VERSION
-RUN mkdir -p /usr/local/lib/bun-node \
-    && ln -sf /usr/local/bin/bun /usr/local/lib/bun-node/node \
-    && printf '%s\n' \
-    '#!/bin/sh' \
-    'case "$1" in -v|--version) exec /usr/local/lib/bun-node/node -p process.version ;; esac' \
-    'exec /usr/local/lib/bun-node/node "$@"' \
-    > /usr/local/bin/node \
-    && chmod 755 /usr/local/bin/node \
-    && curl -fsSL -o /tmp/npm.tgz \
-    "https://registry.npmjs.org/npm/-/npm-${NPM_VERSION}.tgz" \
-    && mkdir -p /usr/local/lib/node_modules/npm \
-    && tar -xzf /tmp/npm.tgz --strip-components=1 -C /usr/local/lib/node_modules/npm \
-    && ln -sf ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-    && ln -sf ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
-    && rm -f /tmp/npm.tgz \
+ARG NODE_VERSION
+RUN case "${TARGETARCH}" in \
+    amd64) NodeArch="x64" ;; \
+    arm64) NodeArch="arm64" ;; \
+    *) echo "Unsupported arch: ${TARGETARCH}" && exit 1 ;; \
+    esac \
+    && NodeTar="node-v${NODE_VERSION}-linux-${NodeArch}.tar.xz" \
+    && cd /tmp \
+    && curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/${NodeTar}" \
+    && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/SHASUMS256.txt" \
+    | grep " ${NodeTar}\$" | sha256sum -c - \
+    && tar -xJf "${NodeTar}" --no-same-owner --no-overwrite-dir \
+    --strip-components=1 -C /usr/local --no-wildcards-match-slash \
+    --exclude='node-v*/include' --exclude='node-v*/CHANGELOG.md' \
+    --exclude='node-v*/LICENSE' --exclude='node-v*/README.md' \
+    && rm -f "/tmp/${NodeTar}" \
     && node --version \
     && npm --version
 
 # markdownlint-cli2 lints the Markdown these images exist to produce. Global
-# installs honour NPM_CONFIG_PREFIX (dev's own prefix, set above), so it is
+# installs honour NPM_CONFIG_PREFIX (the user's own prefix, set above), so it is
 # overridden to put the tool in /usr/local beside node, root-owned.
 ARG MDLINT_VERSION
 RUN --mount=type=cache,target=/root/.npm \
@@ -367,13 +369,13 @@ USER root
 RUN mv /usr/bin/su /usr/bin/su.real && \
     ln -sf /usr/bin/su.real /usr/sbin/su.real 2>/dev/null || true
 COPY shared/su-wrapper.sh /usr/bin/su
-USER dev
+USER user
 
 # Coder rootless pod support: replace sudo with passthrough wrapper
 USER root
 RUN mv /usr/bin/sudo /usr/bin/sudo.real
 COPY shared/sudo-wrapper.sh /usr/bin/sudo
-USER dev
+USER user
 
 # Install omp (Oh My Pi coding agent, multi-arch)
 ARG OMP_VERSION
@@ -410,7 +412,7 @@ RUN case "${TARGETARCH}" in \
     && chmod +x /usr/local/bin/miao \
     && rm -rf /tmp/miao-bundled-all-server-v${MIAO_VERSION}-${MiaoTriple} /tmp/miao.tar.gz
 
-WORKDIR /home/dev/workspace
+WORKDIR /home/user/workspace
 
 # git-graph (git history visualizer): Debian binary package, not in trixie —
 # fetched from the forky pool instead. Its deps (libc6, libgcc-s1, libgit2-1.9)
@@ -447,7 +449,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && apt-get update \
     && apt-get install -y --no-install-recommends "rex=${REX_VERSION}" \
     && rex version
-USER dev
+USER user
 
 # Default command keeps the container alive when run bare (Coder overrides
 # this with the agent init script).

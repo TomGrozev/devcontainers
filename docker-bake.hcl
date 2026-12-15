@@ -63,9 +63,9 @@ variable "ZELLIJ_VERSION" {
 variable "BUN_VERSION" {
   default = "1.4.5"
 }
-// renovate: datasource=npm depName=npm
-variable "NPM_VERSION" {
-  default = "11.21.3"
+// renovate: datasource=node-version depName=node
+variable "NODE_VERSION" {
+  default = "26.15.0"
 }
 // renovate: datasource=github-releases depName=sharkdp/fd extractVersion=^v(?<version>.+)$
 variable "FD_VERSION" {
@@ -130,7 +130,7 @@ function "common_args" {
     BAT_VERSION      = "${BAT_VERSION}"
     OMP_VERSION      = "${OMP_VERSION}"
     BUN_VERSION      = "${BUN_VERSION}"
-    NPM_VERSION      = "${NPM_VERSION}"
+    NODE_VERSION     = "${NODE_VERSION}"
     ZELLIJ_VERSION   = "${ZELLIJ_VERSION}"
     FD_VERSION       = "${FD_VERSION}"
     MIAO_VERSION     = "${MIAO_VERSION}"

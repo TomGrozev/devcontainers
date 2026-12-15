@@ -109,7 +109,7 @@ data "coder_parameter" "home_volume_size" {
   display_name = "Home Volume Size"
   type         = "number"
   default      = "20"
-  description  = "Size of the /home/dev persistent volume (GiB)."
+  description  = "Size of the /home/user persistent volume (GiB)."
   mutable      = false
   order        = 6
 }
@@ -172,7 +172,7 @@ locals {
   # the `-d "$DOTFILES_DIR/.git"` guard below then skipped silently and the sync
   # was a no-op. CODER_CONFIG_DIR is pinned to the same local on the container
   # (see the env block) so the CLI's choice and this sync cannot drift apart.
-  dotfiles_config_dir = "/home/dev/.config/coderv2"
+  dotfiles_config_dir = "/home/user/.config/coderv2"
   dotfiles_checkout   = "${local.dotfiles_config_dir}/dotfiles"
 
   # Hard-sync the dotfiles checkout to its upstream branch, then let
@@ -208,7 +208,7 @@ resource "coder_agent" "main" {
     set -e
 
     # Ensure common dirs exist on the freshly-mounted PVC
-    mkdir -p /home/dev/workspace /home/dev/.local/bin /home/dev/.local/share /home/dev/.config /home/dev/.ssh
+    mkdir -p /home/user/workspace /home/user/.local/bin /home/user/.local/share /home/user/.config /home/user/.ssh
 
     # Workspace safety for git (avoids dubious ownership errors) is supplied by
     # the base image's /etc/gitconfig and by the GIT_CONFIG_* env vars on the
@@ -232,9 +232,9 @@ resource "coder_agent" "main" {
     # Clone the repo parameter if set and not already present
     REPO="${data.coder_parameter.repo.value}"
     if [ -n "$REPO" ]; then
-      if [ ! -e "/home/dev/workspace/.git" ]; then
+      if [ ! -e "/home/user/workspace/.git" ]; then
         GIT_SSH_COMMAND="$GIT_SSH_COMMAND -o StrictHostKeyChecking=accept-new" \
-          git clone "$REPO" /home/dev/workspace || true
+          git clone "$REPO" /home/user/workspace || true
       fi
     fi
 
@@ -245,7 +245,7 @@ resource "coder_agent" "main" {
     # Always re-applies dotfiles on every workspace start.
     ${local.dotfiles_sync}
     GIT_SSH_COMMAND="$GIT_SSH_COMMAND -o StrictHostKeyChecking=accept-new" \
-      coder dotfiles "${data.coder_parameter.dotfiles_uri.value}" -y 2>&1 | tee /home/dev/.dotfiles.log || true
+      coder dotfiles "${data.coder_parameter.dotfiles_uri.value}" -y 2>&1 | tee /home/user/.dotfiles.log || true
 
     # Register this workspace as an r3 client with the shared API key. Both
     # vars must be present: R3_URL is empty when r3 client setup is disabled,
@@ -380,12 +380,12 @@ resource "kubernetes_deployment_v1" "main" {
 
           command = ["sh", "-c", coder_agent.main.init_script]
 
-          # The image's WORKDIR is /home/dev/workspace, but the home PVC hides
+          # The image's WORKDIR is /home/user/workspace, but the home PVC hides
           # it. On a fresh PVC the container runtime then creates that directory
-          # itself, as root and before the startup script runs, so `dev` cannot
-          # write to it. /home/dev is the mount point and always exists; the
-          # startup script creates ~/workspace as `dev`.
-          working_dir = "/home/dev"
+          # itself, as root and before the startup script runs, so `user` cannot
+          # write to it. /home/user is the mount point and always exists; the
+          # startup script creates ~/workspace as `user`.
+          working_dir = "/home/user"
 
           security_context {
             run_as_user                = 1000
@@ -479,7 +479,7 @@ resource "kubernetes_deployment_v1" "main" {
 
           volume_mount {
             name       = "home"
-            mount_path = "/home/dev"
+            mount_path = "/home/user"
             sub_path   = ""
           }
         }
@@ -536,7 +536,7 @@ resource "coder_script" "zellij_web" {
     # the coder agent's bare one.
     zsh -c '
       set -e
-      TOKEN_DIR=/home/dev/.local/share/captain-miao
+      TOKEN_DIR=/home/user/.local/share/captain-miao
       mkdir -p "$TOKEN_DIR"
 
       # Mint the login token once (zellij only shows a token when it is created).
@@ -577,7 +577,7 @@ resource "coder_script" "ompweb" {
     # setsid detaches the daemon from this script's session so it survives the
     # script returning; nohup guards SIGHUP. OMP_WEB_NO_OPEN keeps ompweb from
     # trying to open a browser.
-    setsid nohup zsh -lc 'cd /home/dev/workspace && exec env OMP_WEB_NO_OPEN=1 npx -y @kahme247/ompweb --port 30177' >/tmp/ompweb.log 2>&1 </dev/null &
+    setsid nohup zsh -lc 'cd /home/user/workspace && exec env OMP_WEB_NO_OPEN=1 npx -y @kahme247/ompweb --port 30177' >/tmp/ompweb.log 2>&1 </dev/null &
   EOT
 }
 
@@ -602,8 +602,8 @@ resource "coder_app" "ompweb" {
   }
 }
 
-# Rex terminal server: a personal server (runs as dev) that Rex for Mac reaches
-# over `coder config-ssh` hosts (ssh://dev@<host>). Started here so it outlives
+# Rex terminal server: a personal server (runs as user) that Rex for Mac reaches
+# over `coder config-ssh` hosts (ssh://user@<host>). Started here so it outlives
 # its sessions; a server that a connection autostarts exits ~10 s after the
 # last session closes. `rex server start` is a no-op when one is running. The
 # login shell gives the server, and so every Rex session, the same env as zsh.
@@ -615,7 +615,7 @@ resource "coder_script" "rex" {
 
   script = <<-EOT
     set -e
-    zsh -lc 'cd /home/dev/workspace && rex server start'
+    zsh -lc 'cd /home/user/workspace && rex server start'
   EOT
 }
 
@@ -638,7 +638,7 @@ resource "coder_app" "restart_ompweb" {
       i=$((i+1))
       sleep 1
     done
-    setsid nohup zsh -lc 'cd /home/dev/workspace && exec env OMP_WEB_NO_OPEN=1 npx -y @kahme247/ompweb --port 30177' >/tmp/ompweb.log 2>&1 </dev/null &
+    setsid nohup zsh -lc 'cd /home/user/workspace && exec env OMP_WEB_NO_OPEN=1 npx -y @kahme247/ompweb --port 30177' >/tmp/ompweb.log 2>&1 </dev/null &
     i=0
     while [ "$i" -lt 30 ] && ! curl -sf http://localhost:30177/api/home >/dev/null 2>&1; do
       i=$((i+1))
@@ -681,7 +681,7 @@ resource "coder_app" "zellij_token" {
   slug         = "zellij-token"
   display_name = "Zellij token"
   icon         = "/icon/terminal.svg"
-  command      = "cat /home/dev/.local/share/captain-miao/zellij-web.token 2>/dev/null || echo 'no token yet — the zellij web boot script mints one next start'"
+  command      = "cat /home/user/.local/share/captain-miao/zellij-web.token 2>/dev/null || echo 'no token yet — the zellij web boot script mints one next start'"
   share        = "owner"
 }
 
@@ -704,8 +704,8 @@ resource "coder_script" "filebrowser" {
     PORT=13339
     VERSION="${var.filebrowser_version}"
     ARCH="${data.coder_provisioner.me.arch}"
-    BIN=/home/dev/.local/bin/filebrowser
-    DB=/home/dev/.local/share/filebrowser/filebrowser.db
+    BIN=/home/user/.local/bin/filebrowser
+    DB=/home/user/.local/share/filebrowser/filebrowser.db
     ASSET="linux-$ARCH-filebrowser.tar.gz"
 
     # Idempotent like the other boot daemons: the health endpoint is also the
@@ -716,13 +716,13 @@ resource "coder_script" "filebrowser" {
       pkill -f "$BIN --database" 2>/dev/null || true
       sleep 1
 
-      mkdir -p /home/dev/.local/bin "$(dirname "$DB")"
+      mkdir -p /home/user/.local/bin "$(dirname "$DB")"
 
       # Reinstall only when the pinned version changes.
       if [ "$(cat "$BIN.version" 2>/dev/null)" != "$VERSION" ]; then
         curl -fsSL -o /tmp/filebrowser.tar.gz \
           "https://github.com/filebrowser/filebrowser/releases/download/v$VERSION/$ASSET"
-        tar -xzf /tmp/filebrowser.tar.gz -C /home/dev/.local/bin filebrowser
+        tar -xzf /tmp/filebrowser.tar.gz -C /home/user/.local/bin filebrowser
         chmod +x "$BIN"
         echo "$VERSION" > "$BIN.version"
         rm -f /tmp/filebrowser.tar.gz
@@ -735,7 +735,7 @@ resource "coder_script" "filebrowser" {
         "$BIN" --database "$DB" config init >/dev/null
       fi
       "$BIN" --database "$DB" config set \
-        --root /home/dev --address 127.0.0.1 --port "$PORT" --auth.method=noauth >/dev/null
+        --root /home/user --address 127.0.0.1 --port "$PORT" --auth.method=noauth >/dev/null
 
       # noauth signs every request in as user 1. A database without that user
       # answers 401, and the UI shows a login form that no credentials satisfy.

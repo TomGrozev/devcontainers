@@ -14,12 +14,12 @@ Prebuilt multi-arch Docker images for Coder workspaces, published to GHCR. Each 
 | `devcontainer-agent-elixir` | omp | Elixir (layers on `devcontainer-elixir`) + omp headless image, Kelos entrypoint; optional dotfiles applied at pod start |
 | `devcontainer-agent-rust` | omp | Rust (layers on `devcontainer-rust`) + omp headless image, Kelos entrypoint; optional dotfiles applied at pod start |
 
-All images except the agent images run as user `dev` (UID/GID 1000), shell `/bin/zsh`, locale `en_AU.UTF-8`. The agent images (`devcontainer-agent-elixir`, `devcontainer-agent-rust`) run as user `agent` (UID/GID 61100).
+Every image runs as user `user`, home `/home/user`, shell `/bin/zsh`, locale `en_AU.UTF-8`. The workspace images give it UID/GID 1000; the agent images (`devcontainer-agent-elixir`, `devcontainer-agent-rust`) give the same user UID/GID 61100. `/home/dev` links to `/home/user` for home volumes created before the rename from `dev`; see [Upgrading from the `dev` user](coder-template/README.md#upgrading-from-the-dev-user).
 
 ## Shared Base (`devcontainer-base`)
 
 - Debian trixie-slim
-- `node` (Bun via a thin wrapper) + npm/npx standalone + GitHub CLI
+- Node.js (official release, with its npm/npx) + Bun + GitHub CLI
 - Neovim (multi-arch, `/opt/nvim`)
 - delta, ripgrep, bat, omp, git-graph, typst, lychee, markdownlint-cli2, yazi, rex (system binaries on PATH)
 - apt packages: build-essential, gcc, g++, git, file, jq, fzf, zsh, gpg, openssh-client, curl, ca-certificates, procps, sudo, unzip, zoxide, tmux, locales, xz-utils, poppler-utils, librsvg2-bin, imagemagick, fonts-inter, fonts-jetbrains-mono, fonts-noto-color-emoji
@@ -27,13 +27,13 @@ All images except the agent images run as user `dev` (UID/GID 1000), shell `/bin
 - Forgejo CLI (`fj`) for Forgejo/Codeberg API access from scripts
 - Chromium runtime libraries so `omp`'s browser tool can launch its bundled browser (NSS/NSPR, ATK, AT-SPI, CUPS, ALSA, Mesa/GBM, X11, Pango, Cairo)
 - Rootless `su`/`sudo` passthrough wrappers
-- User `dev` UID/GID 1000, `/etc/zsh/zshrc` skeleton
+- User `user` UID/GID 1000 with a user-owned `~/.config` and `~/.local/bin`, `/etc/zsh/zshrc` skeleton
 
 ## Elixir (`devcontainer-elixir`)
 
 - Erlang/OTP + Elixir via `COPY --from=hexpm/elixir`
 - `inotify-tools` for Phoenix live-reload
-- `MIX_HOME=/home/dev/.mix`, `HEX_HOME=/home/dev/.hex`
+- `MIX_HOME=/home/user/.mix`, `HEX_HOME=/home/user/.hex`
 - First-time mix/hex bootstrap on workspace start
 
 ## Rust (`devcontainer-rust`)
@@ -49,11 +49,11 @@ An unattended omp agent, built to run as a [Kelos](https://github.com/kelos-dev/
 The agent layer is language-independent: one Dockerfile and one Kelos entrypoint, shared by the family. The only thing that differs per image is the language layer underneath — `devcontainer-agent-elixir` layers on `devcontainer-elixir`, `devcontainer-agent-rust` on `devcontainer-rust`. Adding a language is a new bake target that inherits the existing agent target plus one `contexts.base` line pointing at the language image. A repo whose language has no matching agent image can still use one and install its toolchain through the Kelos `KELOS_SETUP_COMMAND`.
 
 - Layers on the language image (omp itself comes from the shared base)
-- Runs as user `agent`, **UID/GID 61100** — Kelos's `AgentUID`. Kelos sets `RunAsUser: 61100` on the `git-clone` init container and `FSGroup: 61100` on the pod, but not on the agent container, so the image's own `USER 61100` is what makes the agent process match the workspace's owner.
+- Runs as `user` at **UID/GID 61100**, Kelos's `AgentUID`. Kelos sets `RunAsUser: 61100` on the `git-clone` init container and `FSGroup: 61100` on the pod, but not on the agent container, so the image's own `USER 61100` is what makes the agent process match the workspace's owner. The agent layer moves the base image's `user` from 1000 to 61100 and re-owns every file the lower layers gave UID 1000, so `MIX_HOME`, `HEX_HOME`, `CARGO_HOME` and `NPM_CONFIG_PREFIX` work unchanged under `/home/user`.
 - Ships `/kelos_entrypoint.sh` (mode 0755) — Kelos sets the container command to that exact path with the task prompt as `$1`, overriding any `ENTRYPOINT` in the image. It reads `DOTFILES_URI` (optional), `DOTFILES_REF`, `KELOS_SETUP_COMMAND`, and `OMP_MAX_TIME`; see the script header for the contract each one carries. The prompt is handed to `omp -p` verbatim — the image adds no wrapper and no system-prompt addendum. Before the agent starts it indexes `/workspace/repo` with `codebase-memory-mcp` when that binary is on `PATH`, so the graph is ready on the first turn.
 - Generic: no dotfiles repo, no omp config overlay and no omp plugin is baked in. When `DOTFILES_URI` is set the entrypoint clones it at `DOTFILES_REF` (optional; the remote's default branch when unset) into `$HOME/dotfiles` at pod start and runs its own `install.sh` with `AGENT_POD=true` — the agent-pod mode that skips the interactive-only installs. The dotfiles repo owns what that installer produces (config, instructions, skills, plugins); the image asserts nothing about it. When `DOTFILES_URI` is unset the agent runs plain.
 - Credentials (provider API keys, git identity) are deployment concerns: inject them as env vars or mounted files in the pod spec, the same way a Coder workspace gets them, so the image stays setup-agnostic.
-- `/home/agent/.local/bin` is pre-created, agent-owned, and first on `PATH`, so a workspace `setupCommand` can install tools the agent then resolves by name
+- `/home/user/.local/bin` is pre-created, user-owned, and first on `PATH`, so a workspace `setupCommand` can install tools the agent then resolves by name. `~/.config` is user-owned too, so a Secret mounted below it (such as `~/.config/omp-agent`) leaves the directory writable.
 - `OMP_MCP_REQUIRE_READY=1`, so print mode exits 1 if a configured MCP server is still pending or has failed, rather than running the turn without it
 - The pod log shows the run's progress: omp runs in JSON mode, and the entrypoint prints one timestamped line per turn, tool call, assistant message and worker result. A run stopped by `OMP_MAX_TIME` still shows which workers were dispatched and never returned.
 
@@ -136,7 +136,7 @@ To rebuild images manually: trigger **Actions > Build and Push > Run workflow**.
 | Rust | 1.97.1 |
 | Debian | trixie-20260803-slim |
 | Neovim | v0.12.4 |
-| npm | 11.19.0 |
+| Node.js | 26.15.0 |
 | delta | 0.19.2 |
 | ripgrep | 15.2.0 |
 | bat | 0.26.1 |
@@ -153,7 +153,7 @@ To rebuild images manually: trigger **Actions > Build and Push > Run workflow**.
 
 ## Notes
 
-- The `dev` user has UID/GID 1000.
+- The `user` user has UID/GID 1000 in the workspace images and 61100 in the agent images.
 - Images run rootless: pod securityContext drops all capabilities and forbids privilege escalation. The `su`/`sudo` wrappers passthrough commands as the current user.
-- Persistent state lives under `/home/dev` (mounted on a PVC in Coder); rebuilds of the image do not affect workspace state.
+- Persistent state lives under `/home/user` (mounted on a PVC in Coder); rebuilds of the image do not affect workspace state.
 - This project is Coder-only — it does not ship a `devcontainer.json` entrypoint.

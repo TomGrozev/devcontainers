@@ -50,16 +50,16 @@ RUN ln -sf /usr/local/lib/erlang/bin/erl /usr/local/bin/erl \
     && ln -sf /usr/local/lib/elixir/bin/iex /usr/local/bin/iex
 
 ENV LANG=C.UTF-8 \
-    MIX_HOME=/home/dev/.mix \
-    HEX_HOME=/home/dev/.hex
+    MIX_HOME=/home/user/.mix \
+    HEX_HOME=/home/user/.hex
 
 # Create mix/hex directories (PVC will shadow these at runtime if mounted;
 # the bootstrap script below handles first-time init idempotently)
-RUN mkdir -p /home/dev/.mix /home/dev/.hex \
-    && chown -R dev:dev /home/dev/.mix /home/dev/.hex
+RUN mkdir -p /home/user/.mix /home/user/.hex \
+    && chown -R user:user /home/user/.mix /home/user/.hex
 
 # Bootstrap script — run once per workspace to init mix/hex
 COPY images/elixir/bootstrap.sh /usr/local/share/devcontainer/bootstrap.sh
 RUN chmod +x /usr/local/share/devcontainer/bootstrap.sh
 
-USER dev
+USER user
