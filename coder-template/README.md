@@ -80,7 +80,7 @@ The following environment variables are set in the workspace container:
 | `R3_URL`         | `var.r3_url` (present only when non-empty) | r3 server URL the workspace registers as a client of; omitted entirely when `r3_url` is empty. |
 | `R3_API_KEY`     | Secret `r3-workspace-credentials` (namespace `dev`, key `api-key`) | Shared r3 API key, piped to `r3 login` at startup. The Secret is optional: until it exists the value is empty and the startup login is skipped. |
 
-The container's working directory is `/home/user`, the home volume's mount point. The startup script creates `/home/user/workspace` as `user`, and zsh starts there. The image's `WORKDIR` (`/home/user/workspace`) is not used: on a fresh volume the container runtime would create it as `root`, and `user` could not write to it.
+The container's working directory is `/home/user`, the home volume's mount point, and the image's `WORKDIR` is the same. The startup script creates `/home/user/workspace` as `user`, and zsh starts there. A working directory that does not exist yet is created by the container runtime as `root`, after the volume is mounted, so pointing it at `~/workspace` leaves a directory `user` cannot write to on a fresh volume. Template versions before 2026-10-25 did that, and the root-owned directory stays on the volume. The startup script repairs it on the next start: it renames the old directory, creates a new one as `user`, moves the contents across, and removes the old one. If a step fails it logs a warning and leaves the rest in `/home/user/workspace.root-owned`.
 
 ### Upgrading from the `dev` user
 

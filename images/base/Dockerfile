@@ -412,7 +412,10 @@ RUN case "${TARGETARCH}" in \
     && chmod +x /usr/local/bin/miao \
     && rm -rf /tmp/miao-bundled-all-server-v${MIAO_VERSION}-${MiaoTriple} /tmp/miao.tar.gz
 
-WORKDIR /home/user/workspace
+# The home directory, not ~/workspace: Coder mounts the home volume over
+# /home/user, and runc creates a missing working directory as root after
+# mounting volumes, which would leave a root-owned ~/workspace on the volume.
+WORKDIR /home/user
 
 # git-graph (git history visualizer): Debian binary package, not in trixie —
 # fetched from the forky pool instead. Its deps (libc6, libgcc-s1, libgit2-1.9)

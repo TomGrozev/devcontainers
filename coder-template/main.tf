@@ -207,6 +207,22 @@ resource "coder_agent" "main" {
     #!/bin/sh
     set -e
 
+    # Pods from template versions before working_dir was set left ~/workspace
+    # owned by root: runc creates a missing working directory as root after
+    # mounting volumes. Replace it with a `user`-owned one. Renaming it in
+    # place and removing it needs only write access to /home/user; moving its
+    # entries out works because fsGroup makes it group-writable.
+    if [ -d /home/user/workspace ] && [ ! -O /home/user/workspace ] && [ ! -e /home/user/workspace.root-owned ]; then
+      if mv /home/user/workspace /home/user/workspace.root-owned \
+        && mkdir /home/user/workspace \
+        && find /home/user/workspace.root-owned -mindepth 1 -maxdepth 1 -exec mv -t /home/user/workspace {} + \
+        && rmdir /home/user/workspace.root-owned; then
+        echo "Replaced root-owned /home/user/workspace with one owned by $(id -un)"
+      else
+        echo "warning: could not replace root-owned /home/user/workspace; check it and /home/user/workspace.root-owned" >&2
+      fi
+    fi
+
     # Ensure common dirs exist on the freshly-mounted PVC
     mkdir -p /home/user/workspace /home/user/.local/bin /home/user/.local/share /home/user/.config /home/user/.ssh
 
@@ -380,11 +396,10 @@ resource "kubernetes_deployment_v1" "main" {
 
           command = ["sh", "-c", coder_agent.main.init_script]
 
-          # The image's WORKDIR is /home/user/workspace, but the home PVC hides
-          # it. On a fresh PVC the container runtime then creates that directory
-          # itself, as root and before the startup script runs, so `user` cannot
-          # write to it. /home/user is the mount point and always exists; the
-          # startup script creates ~/workspace as `user`.
+          # Set explicitly because runc creates a missing working directory as
+          # root after mounting volumes: with ~/workspace here, a fresh PVC
+          # would get a root-owned ~/workspace. /home/user is the mount point
+          # and always exists; the startup script creates ~/workspace as `user`.
           working_dir = "/home/user"
 
           security_context {
