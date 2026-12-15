@@ -14,7 +14,7 @@ ENV RUSTUP_HOME=/usr/local/rustup \
     PATH="/usr/local/cargo/bin:${PATH}"
 
 # Install Rust toolchain via rustup (minimal profile + common dev components)
-# Toolchains and shims live outside /home/dev so the PVC doesn't shadow them.
+# Toolchains and shims live outside /home/user so the PVC doesn't shadow them.
 # Runtime CARGO_HOME is redirected to the PVC via ENV in the coder template.
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
     sh -s -- -y \
@@ -36,12 +36,12 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && rm -rf /var/lib/apt/lists/*
 
 # Bootstrap script — runs on first workspace start (currently a no-op;
-# the PVC-mounted /home/dev/.cargo handles mutable state persistence)
+# the PVC-mounted /home/user/.cargo handles mutable state persistence)
 COPY images/rust/bootstrap.sh /usr/local/share/devcontainer/bootstrap.sh
 RUN chmod +x /usr/local/share/devcontainer/bootstrap.sh
 
 # Runtime override: redirect cargo's mutable state to the PVC
-ENV CARGO_HOME=/home/dev/.cargo \
-    PATH="/usr/local/cargo/bin:/home/dev/.cargo/bin:${PATH}"
+ENV CARGO_HOME=/home/user/.cargo \
+    PATH="/usr/local/cargo/bin:/home/user/.cargo/bin:${PATH}"
 
-USER dev
+USER user
