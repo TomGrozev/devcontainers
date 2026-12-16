@@ -20,17 +20,17 @@ variable "ELIXIR_VERSION" {
 variable "OTP_VERSION" {
   default = "28.5.0.5"
 }
-// Dated point release on purpose: Renovate cannot follow debian's dated tags
+// Dated point release on purpose: Renovate cannot follow Ubuntu's dated tags
 // safely, so this pin is bumped by hand. A stale base costs twice, because the
 // apt RUN upgrades libc/libssl to the current point release while the base
 // layer keeps shipping the old copies.
 //
 // The elixir stage also reads this pin, as
-// hexpm/elixir:...-debian-<pin>, and hexpm publishes only some Debian points.
+// hexpm/elixir:...-ubuntu-<pin>, and hexpm publishes only some Ubuntu points.
 // Move this only to a point that hexpm has for the ELIXIR_VERSION and
 // OTP_VERSION pair below.
-variable "DEBIAN_VERSION" {
-  default = "trixie-20260824-slim"
+variable "UBUNTU_VERSION" {
+  default = "resolute-20260811.1"
 }
 variable "TZ" {
   default = "Australia/Sydney"
@@ -122,7 +122,7 @@ group "all" {
 function "common_args" {
   params = []
   result = {
-    DEBIAN_VERSION   = "${DEBIAN_VERSION}"
+    UBUNTU_VERSION   = "${UBUNTU_VERSION}"
     TZ               = "${TZ}"
     NVIM_VERSION     = "${NVIM_VERSION}"
     DELTA_VERSION    = "${DELTA_VERSION}"
@@ -168,7 +168,7 @@ target "base" {
   cache-to    = ["type=gha,scope=base,mode=max"]
 
   labels = merge(
-    common_labels("devcontainer-base", "Shared devcontainer base image — Debian ${DEBIAN_VERSION}"),
+    common_labels("devcontainer-base", "Shared devcontainer base image: Ubuntu ${UBUNTU_VERSION}"),
     {}
   )
 
@@ -176,7 +176,7 @@ target "base" {
     ["ghcr.io/tomgrozev/devcontainer-base:latest"],
     VERSION != "" ? ["ghcr.io/tomgrozev/devcontainer-base:${VERSION}"] : [],
     GIT_SHA != "" ? ["ghcr.io/tomgrozev/devcontainer-base:sha-${substr(GIT_SHA, 0, 7)}"] : [],
-    ["ghcr.io/tomgrozev/devcontainer-base:debian-trixie"],
+    ["ghcr.io/tomgrozev/devcontainer-base:ubuntu-resolute"],
   )
 }
 

@@ -46,7 +46,7 @@
   ],
   "packageRules": [
     {
-      "description": "Group Elixir + OTP + Debian toolchain updates",
+      "description": "Group Elixir + OTP + Ubuntu toolchain updates",
       "matchPackageNames": ["hexpm/elixir", "erlang/otp"],
       "groupName": "elixir-toolchain"
     },
@@ -65,7 +65,7 @@
       "automergeStrategy": "squash"
     },
     {
-      "description": "Pin git-graph to the Debian forky pool (not in trixie)",
+      "description": "Pin git-graph to the Debian forky pool (not in Ubuntu resolute)",
       "matchDatasources": ["deb"],
       "matchPackageNames": ["git-graph"],
       "registryUrls": [

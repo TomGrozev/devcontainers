@@ -2,7 +2,7 @@
 # Language toolchains layer on top via COPY --from or package managers.
 
 # Build args (no defaults — docker-bake.hcl supplies all values)
-ARG DEBIAN_VERSION
+ARG UBUNTU_VERSION
 ARG TZ
 # renovate: datasource=github-releases depName=neovim/neovim extractVersion=^(?<version>.*)$
 ARG NVIM_VERSION
@@ -39,13 +39,13 @@ ARG FORGEJO_CLI_VERSION
 # renovate: datasource=deb depName=rex
 ARG REX_VERSION
 
-FROM debian:${DEBIAN_VERSION}
+FROM ubuntu:${UBUNTU_VERSION}
 
 # Only the args this stage needs before its first RUN are re-declared here.
 # Every other version ARG is declared immediately above the RUN that first uses
 # it: BuildKit folds an ARG into the cache key of every following RUN, so one
 # pin bump here would otherwise evict every later layer.
-ARG DEBIAN_VERSION
+ARG UBUNTU_VERSION
 ARG TZ
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -61,6 +61,12 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     set -e \
     && apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl gpg \
+    && curl -fsSL "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0xF911AB184317630C59970973E363C90F8F1B6217" \
+    | gpg --dearmor -o /usr/share/keyrings/git-core-ppa.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/git-core-ppa.gpg] https://ppa.launchpadcontent.net/git-core/ppa/ubuntu resolute main" \
+    > /etc/apt/sources.list.d/git-core-ppa.list \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
     less \
     file \
@@ -74,7 +80,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     ca-certificates \
     jq \
     locales \
-    pip \
+    python3-pip \
     pipx \
     openssh-client \
     build-essential \
@@ -88,6 +94,10 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     fonts-inter \
     fonts-jetbrains-mono \
     fonts-noto-color-emoji \
+    && git_version=$(git --version | awk '{print $3}') \
+    && if ! dpkg --compare-versions "$git_version" ge 2.54; then \
+         echo "git ${git_version} is older than 2.54 (config hooks need 2.54+)" >&2; exit 1; \
+       fi \
     && sed -i 's/^# *en_AU.UTF-8/en_AU.UTF-8/' /etc/locale.gen \
     && locale-gen en_AU.UTF-8 \
     && ln -snf /usr/share/zoneinfo/${TZ} /etc/localtime \
@@ -102,7 +112,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 
 # Runtime libraries for the Chromium build omp's browser tool drives (headless
 # shell / Playwright's bundled chromium). Without them the browser binary aborts
-# at startup on a missing shared object. Names are trixie's: the 64-bit time_t
+# at startup on a missing shared object. Names are resolute's: the 64-bit time_t
 # transition renamed several of these (`libatk1.0-0t64`, `libcups2t64`,
 # `libasound2t64`, `libatspi2.0-0t64`) — the plain names no longer exist in the
 # archive, so don't "simplify" them back.
@@ -133,7 +143,9 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 # created before the rename from `dev` carry that path in their home volume:
 # dotfiles symlinks, git config, shell history, tool caches. The link keeps
 # every one of them resolving without rewriting the volume.
-RUN groupadd --gid 1000 user \
+RUN userdel -r ubuntu \
+    && (groupdel ubuntu 2>/dev/null || true) \
+    && groupadd --gid 1000 user \
     && useradd --uid 1000 --gid 1000 --shell /bin/zsh --create-home user \
     && ln -s /home/user /home/dev \
     && echo "user ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/user \
@@ -417,10 +429,10 @@ RUN case "${TARGETARCH}" in \
 # mounting volumes, which would leave a root-owned ~/workspace on the volume.
 WORKDIR /home/user
 
-# git-graph (git history visualizer): Debian binary package, not in trixie —
-# fetched from the forky pool instead. Its deps (libc6, libgcc-s1, libgit2-1.9)
-# resolve from trixie. Renovate: datasource=deb, suite=forky — see
-# .github/renovate.json.
+# git-graph (git history visualizer): Debian binary package, not in Ubuntu
+# resolute. Fetched from the forky pool instead. Its deps (libc6 >= 2.39,
+# libgcc-s1, libgit2-1.9 >= 1.9.0) resolve from resolute (libgit2-1.9 is 1.9.1).
+# Renovate: datasource=deb, suite=forky, see .github/renovate.json.
 USER root
 ARG GIT_GRAPH_VERSION
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
@@ -434,7 +446,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && git-graph --version
 
 # Rex terminal server (personal mode; coder_script.rex in the template starts
-# it). The apt pin outranks Debian's unrelated Perl package also named `rex`.
+# it). The apt pin outranks the unrelated Perl package also named `rex`.
 # The package also installs the xterm-rex terminfo and the ssh TERM fallback;
 # its systemd units stay unused since the container has no init.
 ARG REX_VERSION

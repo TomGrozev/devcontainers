@@ -4,10 +4,10 @@
 ARG BASE=base
 ARG ELIXIR_VERSION
 ARG OTP_VERSION
-ARG DEBIAN_VERSION
+ARG UBUNTU_VERSION
 
 # Stage 1: grab the pinned toolchain from hexpm
-FROM hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION} AS toolchain
+FROM hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-ubuntu-${UBUNTU_VERSION} AS toolchain
 
 # Stage 2: layer onto the shared base
 FROM ${BASE}
@@ -17,7 +17,7 @@ USER root
 # Re-declare args for use in this stage
 ARG ELIXIR_VERSION
 ARG OTP_VERSION
-ARG DEBIAN_VERSION
+ARG UBUNTU_VERSION
 
 # Install Erlang runtime deps + inotify-tools (Phoenix live-reload)
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \

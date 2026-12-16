@@ -14,7 +14,7 @@ fi
 
 elixir_ver=$(echo "$json" | jq -r '.target.elixir.args.ELIXIR_VERSION // "?"')
 otp_ver=$(echo "$json" | jq -r '.target.elixir.args.OTP_VERSION // "?"')
-debian=$(echo "$json" | jq -r '.target.elixir.args.DEBIAN_VERSION // "?"')
+ubuntu=$(echo "$json" | jq -r '.target.elixir.args.UBUNTU_VERSION // "?"')
 rust_ver=$(echo "$json" | jq -r '.target.rust.args.RUST_VERSION // "?"')
 nvim=$(echo "$json" | jq -r '.target.elixir.args.NVIM_VERSION // "?"')
 node=$(echo "$json" | jq -r '.target.elixir.args.NODE_VERSION // "?"')
@@ -36,7 +36,7 @@ table="| Component | Version |
 | Elixir | ${elixir_ver} |
 | Erlang/OTP | ${otp_ver} |
 | Rust | ${rust_ver} |
-| Debian | ${debian} |
+| Ubuntu | ${ubuntu} |
 | Neovim | ${nvim} |
 | Node.js | ${node} |
 | delta | ${delta} |
