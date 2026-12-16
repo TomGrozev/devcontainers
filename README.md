@@ -18,7 +18,7 @@ Every image runs as user `user`, home `/home/user`, shell `/bin/zsh`, locale `en
 
 ## Shared Base (`devcontainer-base`)
 
-- Debian trixie-slim
+- Ubuntu 26.04 (resolute), with git from the git-core PPA
 - Node.js (official release, with its npm/npx) + Bun + GitHub CLI
 - Neovim (multi-arch, `/opt/nvim`)
 - delta, ripgrep, bat, omp, git-graph, typst, lychee, markdownlint-cli2, yazi, rex (system binaries on PATH)
@@ -74,7 +74,7 @@ Each image has a **train tag** (`vX.Y.Z`) — immutable, guarantees all five ima
 | `latest` | no | Newest base |
 | `vX.Y.Z` | yes | Base from train X.Y.Z |
 | `sha-<short>` | yes | Which commit built this |
-| `debian-trixie` | no | Newest base on this distro |
+| `ubuntu-resolute` | no | Newest base on this distro |
 
 ### `devcontainer-elixir`
 
@@ -134,7 +134,7 @@ To rebuild images manually: trigger **Actions > Build and Push > Run workflow**.
 | Elixir | 1.20.3 |
 | Erlang/OTP | 28.5.0.5 |
 | Rust | 1.97.1 |
-| Debian | trixie-20260803-slim |
+| Ubuntu | resolute-20260811.1 |
 | Neovim | v0.12.4 |
 | Node.js | 26.15.0 |
 | delta | 0.19.2 |
