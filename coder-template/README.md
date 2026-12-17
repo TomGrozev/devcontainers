@@ -56,7 +56,7 @@ Parameters are configurable from the Coder UI at workspace creation or (for muta
 | `coder_agent.main`                        | Registers the Coder agent in the workspace. Works in `/home/user/workspace`.                                                                                                                                                                        |
 | `coder_agent.main.startup_script`         | Inlines first-time setup: creates `/home/user/{workspace,.local/bin,.local/share,.config,.ssh}`, sets global git identity if not already configured, runs the language-specific `bootstrap.sh` if present, clones a repo if set, hard-syncs dotfiles to their upstream branch before applying via `coder dotfiles`, removes the legacy `tau-mirror` omp extension from older PVCs, and logs the workspace into r3 as a client (non-fatal; skipped when `R3_URL` or `R3_API_KEY` is empty). captain-miao config is dotfiles-owned. |
 | `kubernetes_persistent_volume_claim_v1.home` | Persistent `/home/user` across workspace restarts. Labelled with Coder workspace, user, and resource metadata.                                                                                                                                  |
-| `kubernetes_deployment_v1.main`           | Runs the container rootless (UID/GID 1000, all capabilities dropped, seccomp `RuntimeDefault`), uses `Recreate` strategy, applies pod anti-affinity, and sets CPU/memory requests and limits from the `cpu`/`memory` parameters.                    |
+| `kubernetes_deployment_v1.main`           | Runs the container rootless (UID/GID 1000, all capabilities dropped, seccomp `RuntimeDefault`), uses `Recreate` strategy, applies pod anti-affinity, sets CPU/memory requests and limits from the `cpu`/`memory` parameters, and mounts the optional `tomg-agent-identity` Secret read-only at `/run/omp-agent-config` for the omp agent identity.                    |
 | `coder_script.zellij_web`                 | On-start script that runs under `zsh` (so `~/.zshenv` is sourced and its environment — the proper omp environment — is inherited by the daemon), then mints a zellij web login token once (stored on the PVC) and daemonizes `zellij web` on loopback `:8082` for mobile browser access.                        |
 | `coder_script.ompweb`                     | On-start script that daemonizes the ompweb server via `npx -y @kahme247/ompweb` (npm cache on PVC) under `zsh` (inheriting `~/.zshenv` PATH). Runs once at boot.                                                                                              |
 | `coder_app.ompweb`                        | Proxies the ompweb browser UI for omp via subdomain (`http://localhost:30177`). Healthy while the ompweb daemon is running. Healthcheck at `/api/home`.                                                                                                |
@@ -79,6 +79,7 @@ The following environment variables are set in the workspace container:
 | `CODER_CONFIG_DIR` | `/home/user/.config/coderv2`  | Coder CLI global config dir; `coder dotfiles` keeps its checkout at `<dir>/dotfiles`. |
 | `R3_URL`         | `var.r3_url` (present only when non-empty) | r3 server URL the workspace registers as a client of; omitted entirely when `r3_url` is empty. |
 | `R3_API_KEY`     | Secret `r3-workspace-credentials` (namespace `dev`, key `api-key`) | Shared r3 API key, piped to `r3 login` at startup. The Secret is optional: until it exists the value is empty and the startup login is skipped. |
+| `OMP_AGENT_CONFIG_DIR` | `/run/omp-agent-config` | Read-only agent identity from Secret `tomg-agent-identity` (namespace `dev`), used by the dots omp wrapper's devcontainer mode. |
 
 The container's working directory is `/home/user`, the home volume's mount point, and the image's `WORKDIR` is the same. The startup script creates `/home/user/workspace` as `user`, and zsh starts there. A working directory that does not exist yet is created by the container runtime as `root`, after the volume is mounted, so pointing it at `~/workspace` leaves a directory `user` cannot write to on a fresh volume. Template versions before 2026-10-25 did that, and the root-owned directory stays on the volume. The startup script repairs it on the next start: it renames the old directory, creates a new one as `user`, moves the contents across, and removes the old one. If a step fails it logs a warning and leaves the rest in `/home/user/workspace.root-owned`.
 
@@ -93,6 +94,24 @@ Upgrade in this order:
 1. Let the image release publish the new `latest`. Do not restart workspaces until step 2 is done.
 2. Push this template. Do not push it before the release: on an image from before the rename, the home would sit at `/home/user` while the image's user expects `/home/dev`.
 3. For each workspace, stop it, update it to the new template version, then start it. If the workspace pins the `image` parameter to an older tag, clear the pin or move it to the new release before the update.
+
+## Agent identity and human sessions
+
+OMP in a workspace runs through the dots wrapper, which in a devcontainer uses the agent identity mounted from the `tomg-agent-identity` Secret. It does not use a bwrap mount sandbox, because the pod's `RuntimeDefault` seccomp profile and dropped capabilities block user namespaces. The flat secret keys map to the paths the wrapper expects under `/run/omp-agent-config` (`OMP_AGENT_CONFIG_DIR`, read-only):
+
+| Secret key | Mounted path |
+| --- | --- |
+| `config.json` | `config.json` |
+| `token` | `github/token` |
+| `signing-key.asc` | `github/signing-key.asc` |
+| `forgejo-signing-key.asc` | `forgejo/signing-key.asc` |
+| `forgejo-ssh-key` | `forgejo/ssh-key` |
+| `forgejo-known-hosts` | `forgejo/known_hosts` |
+| `forgejo-keys.json` | `forgejo/fj/forgejo-cli/keys.json` |
+
+The mount sits outside `/home/user` so a fresh home PVC never gets root-owned config directories created by nested mounts.
+
+Interactive shell commands outside omp use the normal dotfiles/human git config. Forwarded human SSH and GPG agents exist in the container only during sessions that forward them, so the devcontainer wrapper switches identity through environment and git config instead of mount isolation. To sign human commits or SSH from an SSH session, connect with `coder ssh -A -G <workspace>`, which forwards your local SSH agent and GPG agent (requires `gpg`/`gpgconf` and a running local `gpg-agent`). When using `coder config-ssh`, enable `ForwardAgent` in the generated SSH config; GPG forwarding is only a `coder ssh -G` option. The workspace image ships `gpg`/`gpg-agent`.
 
 ## Sessions and mobile access
 
@@ -146,7 +165,7 @@ The `miao` and `miao-server` binaries ship in the image (pinned in `docker-bake.
 
 1. Coder applies this Terraform against your Kubernetes cluster.
 2. A `PersistentVolumeClaim` is created in the configured namespace.
-3. A `Deployment` is created that runs the prebuilt image as a rootless container (UID 1000, all capabilities dropped, seccomp `RuntimeDefault`).
+3. A `Deployment` is created that runs the prebuilt image as a rootless container (UID 1000, all capabilities dropped, seccomp `RuntimeDefault`), with the optional `tomg-agent-identity` Secret mounted read-only at `/run/omp-agent-config`.
 4. The main container runs `coder_agent.main.init_script`, which bootstraps the agent and connects to the Coder server.
 5. The agent's `startup_script` runs first-time init:
    - Creates `/home/user/{workspace,.local/bin,.local/share,.config,.ssh}`.

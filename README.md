@@ -27,6 +27,7 @@ Every image runs as user `user`, home `/home/user`, shell `/bin/zsh`, locale `en
 - Forgejo CLI (`fj`) for Forgejo/Codeberg API access from scripts
 - Chromium runtime libraries so `omp`'s browser tool can launch its bundled browser (NSS/NSPR, ATK, AT-SPI, CUPS, ALSA, Mesa/GBM, X11, Pango, Cairo)
 - Rootless `su`/`sudo` passthrough wrappers
+- In a Coder workspace, omp runs with the agent identity mounted by the template via the dots wrapper's devcontainer mode
 - User `user` UID/GID 1000 with a user-owned `~/.config` and `~/.local/bin`, `/etc/zsh/zshrc` skeleton
 
 ## Elixir (`devcontainer-elixir`)

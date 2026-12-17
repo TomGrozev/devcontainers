@@ -481,6 +481,17 @@ resource "kubernetes_deployment_v1" "main" {
             }
           }
 
+          # Agent identity for the dots omp wrapper's devcontainer mode (no
+          # bwrap: RuntimeDefault seccomp blocks user namespaces). Lives outside
+          # /home/user so a fresh home PVC never gets root-owned .config dirs
+          # created by nested secret mounts. Interactive SSH shells outside omp
+          # keep the human identity from dotfiles; `coder ssh -A -G <workspace>`
+          # forwards SSH and GPG agents for human signing.
+          env {
+            name  = "OMP_AGENT_CONFIG_DIR"
+            value = "/run/omp-agent-config"
+          }
+
           resources {
             requests = {
               cpu    = "1"
@@ -497,6 +508,12 @@ resource "kubernetes_deployment_v1" "main" {
             mount_path = "/home/user"
             sub_path   = ""
           }
+
+          volume_mount {
+            name       = "agent-identity"
+            mount_path = "/run/omp-agent-config"
+            read_only  = true
+          }
         }
 
         volume {
@@ -504,6 +521,53 @@ resource "kubernetes_deployment_v1" "main" {
           persistent_volume_claim {
             claim_name = kubernetes_persistent_volume_claim_v1.home.metadata[0].name
             read_only  = false
+          }
+        }
+
+        # Agent identity secret (flat keys mapped to the paths the dots
+        # wrapper's devcontainer mode expects). optional = true lets
+        # workspaces start before the SealedSecret is applied.
+        volume {
+          name = "agent-identity"
+          secret {
+            secret_name  = "tomg-agent-identity"
+            optional     = true
+            default_mode = "0444"
+
+            items {
+              key  = "config.json"
+              path = "config.json"
+            }
+
+            items {
+              key  = "token"
+              path = "github/token"
+            }
+
+            items {
+              key  = "signing-key.asc"
+              path = "github/signing-key.asc"
+            }
+
+            items {
+              key  = "forgejo-signing-key.asc"
+              path = "forgejo/signing-key.asc"
+            }
+
+            items {
+              key  = "forgejo-ssh-key"
+              path = "forgejo/ssh-key"
+            }
+
+            items {
+              key  = "forgejo-known-hosts"
+              path = "forgejo/known_hosts"
+            }
+
+            items {
+              key  = "forgejo-keys.json"
+              path = "forgejo/fj/forgejo-cli/keys.json"
+            }
           }
         }
 
