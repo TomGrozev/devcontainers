@@ -65,7 +65,7 @@ variable "BUN_VERSION" {
 }
 // renovate: datasource=node-version depName=node
 variable "NODE_VERSION" {
-  default = "26.15.0"
+  default = "26.15.1"
 }
 // renovate: datasource=github-releases depName=sharkdp/fd extractVersion=^v(?<version>.+)$
 variable "FD_VERSION" {
