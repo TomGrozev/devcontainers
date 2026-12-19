@@ -131,10 +131,31 @@ fi
 #
 # omp resolves APPEND_SYSTEM.md from the cwd's .omp/ (and .claude/ etc.) before
 # ~/.omp/agent/, so the cloned, untrusted repo could replace the dotfiles'
-# addendum. Passing the user file explicitly pins it.
+# addendum. Passing the user file explicitly pins it. The same holds for
+# config: a project's .omp/config.yml outranks ~/.omp/agent/config.yml and
+# could re-enable what the user config turns off, while a --config overlay
+# outranks project config. omp refuses to start when an overlay is missing or
+# invalid, so a broken user config fails the run rather than silently dropping
+# its restrictions.
 append_args=()
 [ -f "$HOME/.omp/agent/APPEND_SYSTEM.md" ] \
   && append_args=(--append-system-prompt "$HOME/.omp/agent/APPEND_SYSTEM.md")
+[ -f "$HOME/.omp/agent/config.yml" ] \
+  && append_args+=(--config "$HOME/.omp/agent/config.yml")
+# The cloned repo's .omp/extensions/*.ts would load as code in the agent
+# process. --no-extensions stops ambient discovery, which also drops installed
+# plugins and the user's own ~/.omp/agent/extensions, so both are named
+# explicitly.
+append_args+=(--no-extensions)
+if [ -f "$HOME/.omp/plugins/package.json" ]; then
+  while IFS= read -r plugin; do
+    [ -d "$HOME/.omp/plugins/node_modules/$plugin" ] \
+      && append_args+=(-e "$HOME/.omp/plugins/node_modules/$plugin")
+  done < <(jq -r '.dependencies // {} | keys[]' "$HOME/.omp/plugins/package.json")
+fi
+for ext in "$HOME"/.omp/agent/extensions/*.ts; do
+  [ -f "$ext" ] && append_args+=(-e "$ext")
+done
 # HEAD before the agent runs, so step 7 can tell a commit made by this run from
 # the cloned base.
 start_commit="$(git -C /workspace/repo rev-parse HEAD 2>/dev/null || true)"
