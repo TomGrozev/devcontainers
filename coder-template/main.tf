@@ -33,8 +33,8 @@ variable "namespace" {
 
 variable "r3_url" {
   type        = string
-  default     = "https://r3.theg.house"
-  description = "r3 server URL for workspaces to register as clients of. Leave empty to disable r3 client setup."
+  default     = ""
+  description = "r3 server URL for workspaces to register as clients of. Leave empty to skip r3 client setup."
 }
 
 variable "rex_tailscale_control_url" {

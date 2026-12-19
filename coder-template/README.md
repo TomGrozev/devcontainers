@@ -30,7 +30,7 @@ Variables are set at template build time (not at workspace creation). They confi
 | ---------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `use_kubeconfig` | bool   | `false` | Controls the `kubernetes` provider `config_path`. Set `true` if the Coder host runs outside the cluster and `~/.kube/config` is present. When `false` the provider uses in-cluster auth. |
 | `namespace`      | string | `user`   | Kubernetes namespace where the PVC and Deployment are created.                                                                 |
-| `r3_url`         | string | `https://r3.theg.house` | r3 server URL workspaces register as clients of. Leave empty to disable r3 client setup.                                       |
+| `r3_url`         | string | `""` | r3 server URL workspaces register as clients of. Leave empty to skip r3 client setup.                                       |
 | `rex_tailscale_control_url` | string | `""` | Tailscale control server, such as a Headscale URL, that each workspace's Rex server joins as device `<workspace name>`. Leave empty to keep Rex off the tailnet. |
 
 ## Parameters
@@ -109,10 +109,10 @@ Everything serving over HTTP binds loopback only and is reached through Coder's 
 
 ## r3 client
 
-Every workspace registers itself as a client of the r3 server at `r3_url` (default `https://r3.theg.house`):
+When `r3_url` is set, every workspace registers itself as a client of that r3 server:
 
 - **One shared key.** All workspaces use the same r3 API key, from the `r3-workspace-credentials` Secret (namespace `dev`, key `api-key`). r3 is single-owner, so every key is owner-equivalent; revoking it cuts off all workspaces until a new key is sealed.
-- **SealedSecret.** The Secret is managed in the the-g-house repo as a SealedSecret. It is optional from the workspace's point of view: until it exists, `R3_API_KEY` is empty and the startup r3 login is skipped.
+- **Deployment-managed Secret.** The deployment creates the Secret, for example as a SealedSecret. It is optional from the workspace's point of view: until it exists, `R3_API_KEY` is empty and the startup r3 login is skipped.
 - **Persistence.** r3 credentials live under `~/.config/r3` on the home PVC, so a workspace stays logged in across restarts.
 
 ## captain-miao config
