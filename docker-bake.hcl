@@ -93,7 +93,7 @@ variable "LYCHEE_VERSION" {
 }
 // renovate: datasource=npm depName=markdownlint-cli2
 variable "MDLINT_VERSION" {
-  default = "0.24.2"
+  default = "0.25.0"
 }
 // renovate: datasource=forgejo-releases depName=forgejo-contrib/forgejo-cli registryUrl=https://codeberg.org
 variable "FORGEJO_CLI_VERSION" {
