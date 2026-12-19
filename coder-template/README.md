@@ -30,7 +30,8 @@ Variables are set at template build time (not at workspace creation). They confi
 | ---------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `use_kubeconfig` | bool   | `false` | Controls the `kubernetes` provider `config_path`. Set `true` if the Coder host runs outside the cluster and `~/.kube/config` is present. When `false` the provider uses in-cluster auth. |
 | `namespace`      | string | `user`   | Kubernetes namespace where the PVC and Deployment are created.                                                                 |
-| `r3_url`         | string | `https://r3.theg.house` | r3 server URL workspaces register as clients of. Leave empty to disable r3 client setup.                                       |
+| `r3_url`         | string | `""` | r3 server URL workspaces register as clients of. Leave empty to skip r3 client setup.                                       |
+| `rex_tailscale_control_url` | string | `""` | Tailscale control server, such as a Headscale URL, that each workspace's Rex server joins as device `<workspace name>`. Leave empty to keep Rex off the tailnet. |
 
 ## Parameters
 
@@ -61,7 +62,7 @@ Parameters are configurable from the Coder UI at workspace creation or (for muta
 | `coder_script.ompweb`                     | On-start script that daemonizes the ompweb server via `npx -y @kahme247/ompweb` (npm cache on PVC) under `zsh` (inheriting `~/.zshenv` PATH). Runs once at boot.                                                                                              |
 | `coder_app.ompweb`                        | Proxies the ompweb browser UI for omp via subdomain (`http://localhost:30177`). Healthy while the ompweb daemon is running. Healthcheck at `/api/home`.                                                                                                |
 | `coder_app.restart_ompweb`               | Button: kills and relaunches the ompweb daemon (useful for recovering wedged processes or updating versions).                                                                                                                                     |
-| `coder_script.rex`                        | On-start script that runs `rex server start` under `zsh`, so a Rex personal server (running as `user`) is up before the first client connects and keeps running between sessions. No-op when a server is already running. |
+| `coder_script.rex`                        | On-start script that runs `rex server start` under `zsh`, so a Rex personal server (running as `user`) is up before the first client connects and keeps running between sessions. With `rex_tailscale_control_url` set it adds `--tailscale`, joining that tailnet as device `<workspace name>`. No-op when a server is already running. |
 | `coder_app.zellij_web`                    | Proxies the zellij web terminal via subdomain (`http://localhost:8082`); lands on zellij's session picker. First visit asks for a login token.                                                                                                     |
 | `coder_app.zellij_token`                  | Button: prints the zellij web login token minted at boot (zellij never re-displays it).                                                                                                                                            |
 | `coder_script.filebrowser`                | On-start script that installs the pinned File Browser release on the PVC (cached per version), configures it to serve `/home/user` on loopback `:13339`, and starts it as a daemon. Authentication is left to Coder's app proxy. |
@@ -101,16 +102,17 @@ Sessions run server-side so a session started from the laptop keeps running when
 + **omp** — The **ompweb** browser UI is started at boot as a standalone daemon on `:30177` (not a pty session, so it does not live in the miao pool). It spawns omp agents directly as child processes. Open the **ompweb** app to browse sessions and drive new ones. Use the **Restart ompweb** button if the daemon hangs.
 - **Zellij (terminal)** — the **Zellij** app is a full mobile terminal served by zellij web on `:8082`. On first visit, copy the token from the **Zellij token** button (one paste per device, remembered for ~4 weeks).
 - **Rex (terminal, Mac)**: each workspace runs a Rex personal server. On the Mac, run `coder config-ssh` once, then in Rex for Mac choose **Add Remote Host…** and enter `ssh://user@coder.<workspace>`. Rex sessions keep running when the Mac disconnects and end when the workspace stops. Zellij does not auto-attach inside them, because the pod sets `ZELLIJ_AUTOATTACH=0`.
+- **Rex (tailnet, any device)**: when `rex_tailscale_control_url` is set, the Rex server also joins that tailnet as device `<workspace name>`, reached at `https://<workspace name>.<tailnet domain>`. On a new workspace, the server shows a sign-in link in `rex server status` and `rex server logs`; open it once. The tailnet login is kept in `/home/user`, so restarts do not ask again. By default only the device's owner can connect; the tailnet's ACLs decide which of the owner's devices reach it.
 - **File Browser**: the **File Browser** app is a web file manager for `/home/user`. Browse, upload, download and rename files without a terminal. It starts with the workspace, and needs no separate login because Coder's owner-only proxy authenticates the request. The upstream project was archived in 2026, so the template pins its final release.
 
 Everything serving over HTTP binds loopback only and is reached through Coder's authenticated subdomain proxy — nothing is exposed directly on the network.
 
 ## r3 client
 
-Every workspace registers itself as a client of the r3 server at `r3_url` (default `https://r3.theg.house`):
+When `r3_url` is set, every workspace registers itself as a client of that r3 server:
 
 - **One shared key.** All workspaces use the same r3 API key, from the `r3-workspace-credentials` Secret (namespace `dev`, key `api-key`). r3 is single-owner, so every key is owner-equivalent; revoking it cuts off all workspaces until a new key is sealed.
-- **SealedSecret.** The Secret is managed in the the-g-house repo as a SealedSecret. It is optional from the workspace's point of view: until it exists, `R3_API_KEY` is empty and the startup r3 login is skipped.
+- **Deployment-managed Secret.** The deployment creates the Secret, for example as a SealedSecret. It is optional from the workspace's point of view: until it exists, `R3_API_KEY` is empty and the startup r3 login is skipped.
 - **Persistence.** r3 credentials live under `~/.config/r3` on the home PVC, so a workspace stays logged in across restarts.
 
 ## captain-miao config
