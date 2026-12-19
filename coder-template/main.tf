@@ -644,10 +644,12 @@ resource "coder_app" "ompweb" {
 # start` is a no-op when one is running, so the tailnet flags only take effect
 # at workspace start. The tailnet login is kept under /home/user (the PVC), so
 # the one-time sign-in survives restarts. A Coder file secret at
-# ~/.config/rex/ts-authkey (a reusable Headscale auth key) skips that sign-in;
-# Rex takes the key only through --tailscale-auth-key-file, not from
-# TS_AUTHKEY. The login shell gives the server, and so every Rex session, the
-# same env as zsh.
+# ~/.local/state/rex/ts-authkey (a reusable Headscale auth key) skips that
+# sign-in; Rex takes the key only through --tailscale-auth-key-file, not from
+# TS_AUTHKEY. The key stays out of ~/.config/rex: the dotfiles install links
+# that directory into its checkout and cleans untracked files there, deleting
+# the key before Rex reads it. The login shell gives the server, and so every
+# Rex session, the same env as zsh.
 resource "coder_script" "rex" {
   agent_id     = coder_agent.main.id
   display_name = "Rex"
@@ -656,7 +658,7 @@ resource "coder_script" "rex" {
 
   script = <<-EOT
     set -e
-    key=/home/user/.config/rex/ts-authkey
+    key=/home/user/.local/state/rex/ts-authkey
     key_flag=
     if [ -s "$key" ]; then key_flag=" --tailscale-auth-key-file $key"; fi
     zsh -lc "cd /home/user/workspace && rex server start${var.rex_tailscale_control_url == "" ? "" : " --tailscale --tailscale-control-url ${var.rex_tailscale_control_url} --tailscale-hostname ${data.coder_workspace.me.name}$key_flag"}"
