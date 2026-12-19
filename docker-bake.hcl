@@ -61,7 +61,7 @@ variable "ZELLIJ_VERSION" {
 }
 // renovate: datasource=github-releases depName=oven-sh/bun extractVersion=^bun-v(?<version>.+)$
 variable "BUN_VERSION" {
-  default = "1.4.5"
+  default = "1.5.0"
 }
 // renovate: datasource=node-version depName=node
 variable "NODE_VERSION" {
