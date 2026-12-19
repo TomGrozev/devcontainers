@@ -40,7 +40,7 @@ variable "r3_url" {
 variable "rex_tailscale_control_url" {
   type        = string
   default     = ""
-  description = "Tailscale control server (such as a Headscale URL) the workspace's Rex server joins as device <workspace name>. Leave empty to keep Rex off the tailnet."
+  description = "Tailscale control server (such as a Headscale URL) the workspace's Rex server joins as device coder-<owner>-<workspace>. Leave empty to keep Rex off the tailnet."
 
   validation {
     # The URL is spliced into a single-quoted shell command in coder_script.rex.
@@ -170,6 +170,9 @@ data "coder_parameter" "git_email" {
 
 locals {
   workspace_name = "coder-${lower(data.coder_workspace.me.id)}"
+  # Tailnet device name, unique across owners. A DNS label holds 63 bytes;
+  # Coder allows 32 for each name, so a long pair is cut.
+  rex_tailnet_hostname = trimsuffix(substr(lower("coder-${data.coder_workspace_owner.me.name}-${data.coder_workspace.me.name}"), 0, 63), "-")
   # Git identity: prefer explicit parameters, then workspace owner data, then fallbacks
   git_name  = coalesce(data.coder_parameter.git_name.value, data.coder_workspace_owner.me.full_name, data.coder_workspace_owner.me.name, "TomGrozev")
   git_email = coalesce(data.coder_parameter.git_email.value, data.coder_workspace_owner.me.email, "dev@coder.com")
@@ -639,7 +642,7 @@ resource "coder_app" "ompweb" {
 # Rex terminal server: a personal server (runs as user) that Rex for Mac reaches
 # over `coder config-ssh` hosts (ssh://user@<host>). With
 # rex_tailscale_control_url set it also joins that tailnet as device
-# <workspace name>. Started here so it outlives its sessions; a server that a
+# coder-<owner>-<workspace>. Started here so it outlives its sessions; a server that a
 # connection autostarts exits ~10 s after the last session closes. `rex server
 # start` is a no-op when one is running, so the tailnet flags only take effect
 # at workspace start. The tailnet login is kept under /home/user (the PVC), so
@@ -661,7 +664,7 @@ resource "coder_script" "rex" {
     key=/home/user/.local/state/rex/ts-authkey
     key_flag=
     if [ -s "$key" ]; then key_flag=" --tailscale-auth-key-file $key"; fi
-    zsh -lc "cd /home/user/workspace && rex server start${var.rex_tailscale_control_url == "" ? "" : " --tailscale --tailscale-control-url ${var.rex_tailscale_control_url} --tailscale-hostname ${data.coder_workspace.me.name}$key_flag"}"
+    zsh -lc "cd /home/user/workspace && rex server start${var.rex_tailscale_control_url == "" ? "" : " --tailscale --tailscale-control-url ${var.rex_tailscale_control_url} --tailscale-hostname ${local.rex_tailnet_hostname}$key_flag"}"
   EOT
 }
 
