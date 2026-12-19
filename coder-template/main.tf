@@ -584,11 +584,13 @@ resource "coder_script" "zellij_web" {
 # cache lives on the PVC so it downloads once and stays warm). Started once at
 # boot as a standalone Node daemon on loopback :30177 (a plain HTTP server, not
 # a pty session, so it does not belong in the miao pool), proxied via
-# coder_app.ompweb. Runs under a zsh login shell so ~/.zshenv supplies PATH and
-# the devcontainer yolo overlay (PI_CONFIG_FILES), which ompweb's omp children
-# inherit. ompweb spawns omp directly (plain `omp` on PATH) — its chat sessions
-# are ompweb's own children, not captain-miao launches. The :30177 health guard
-# keeps it idempotent (one ompweb at a time).
+# coder_app.ompweb. Runs under a zsh login shell so ~/.zshenv supplies PATH,
+# the devcontainer yolo overlay (PI_CONFIG_FILES) and OMP_WEB_OMP_BIN, which
+# ompweb and its omp children inherit. ompweb spawns its own fork build
+# (ompweb-omp), not plain `omp` on PATH; setting OMP_WEB_OMP_BIN overrides the
+# binary ompweb uses for sessions. Its chat sessions are ompweb's own children,
+# not captain-miao launches. The :30177 health guard keeps it idempotent (one
+# ompweb at a time).
 resource "coder_script" "ompweb" {
   agent_id     = coder_agent.main.id
   display_name = "ompweb"
@@ -601,6 +603,11 @@ resource "coder_script" "ompweb" {
       echo "ompweb is already running"
       exit 0
     fi
+    # Fetch the runner before launch with OMP_WEB_OMP_BIN unset: an override
+    # makes ompweb skip its own runner fetch at launch, and a missing runner
+    # then fails ompweb's first bounded --version probe. A failed prefetch is
+    # non-fatal.
+    timeout 120 zsh -lc 'env -u OMP_WEB_OMP_BIN npx -y @kahme247/ompweb fetch-omp' >/tmp/ompweb-fetch.log 2>&1 || true
     # setsid detaches the daemon from this script's session so it survives the
     # script returning; nohup guards SIGHUP. OMP_WEB_NO_OPEN keeps ompweb from
     # trying to open a browser.
@@ -653,8 +660,7 @@ resource "coder_script" "rex" {
 # Restart ompweb: kills the running ompweb daemon (if any) and starts a fresh
 # one on :30177. ompweb normally comes up at boot (coder_script.ompweb); this
 # button is for picking up a new version or recovering a wedged process. Same
-# standalone daemon as the boot script — a plain Node server that spawns omp
-# directly, with no captain-miao involvement.
+# standalone daemon as the boot script, with no captain-miao involvement.
 resource "coder_app" "restart_ompweb" {
   agent_id     = coder_agent.main.id
   slug         = "restart-ompweb"
@@ -669,6 +675,9 @@ resource "coder_app" "restart_ompweb" {
       i=$((i+1))
       sleep 1
     done
+    # Pick up a new ompweb version's pinned runner before launch (see the boot
+    # script); a failed prefetch is non-fatal.
+    timeout 120 zsh -lc 'env -u OMP_WEB_OMP_BIN npx -y @kahme247/ompweb fetch-omp' >/tmp/ompweb-fetch.log 2>&1 || true
     setsid nohup zsh -lc 'cd /home/user/workspace && exec env OMP_WEB_NO_OPEN=1 npx -y @kahme247/ompweb --port 30177' >/tmp/ompweb.log 2>&1 </dev/null &
     i=0
     while [ "$i" -lt 30 ] && ! curl -sf http://localhost:30177/api/home >/dev/null 2>&1; do
