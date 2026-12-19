@@ -37,6 +37,18 @@ variable "r3_url" {
   description = "r3 server URL for workspaces to register as clients of. Leave empty to disable r3 client setup."
 }
 
+variable "rex_tailscale_control_url" {
+  type        = string
+  default     = ""
+  description = "Tailscale control server (such as a Headscale URL) the workspace's Rex server joins as device <workspace name>. Leave empty to keep Rex off the tailnet."
+
+  validation {
+    # The URL is spliced into a single-quoted shell command in coder_script.rex.
+    condition     = var.rex_tailscale_control_url == "" || can(regex("^https?://[A-Za-z0-9.:/_-]+$", var.rex_tailscale_control_url))
+    error_message = "rex_tailscale_control_url must be empty or an http(s) URL of letters, digits and . : / _ -"
+  }
+}
+
 // renovate: datasource=github-releases depName=filebrowser/filebrowser extractVersion=^v(?<version>.+)$
 variable "filebrowser_version" {
   type        = string
@@ -618,14 +630,14 @@ resource "coder_app" "ompweb" {
 }
 
 # Rex terminal server: a personal server (runs as user) that Rex for Mac reaches
-# over `coder config-ssh` hosts (ssh://user@<host>), and that Rex on any device
-# reaches over the Headscale tailnet at https://<workspace>.ts.theg.house.
-# Started here so it outlives its sessions; a server that a connection
-# autostarts exits ~10 s after the last session closes. `rex server start` is a
-# no-op when one is running, so the tailnet flags only apply at workspace start.
-# The tailnet node state lives under /home/user (the PVC), so the one-time
-# Kanidm sign-in survives restarts. The login shell gives the server, and so
-# every Rex session, the same env as zsh.
+# over `coder config-ssh` hosts (ssh://user@<host>). With
+# rex_tailscale_control_url set it also joins that tailnet as device
+# <workspace name>. Started here so it outlives its sessions; a server that a
+# connection autostarts exits ~10 s after the last session closes. `rex server
+# start` is a no-op when one is running, so the tailnet flags only take effect
+# at workspace start. The tailnet login is kept under /home/user (the PVC), so
+# the one-time sign-in survives restarts. The login shell gives the server, and
+# so every Rex session, the same env as zsh.
 resource "coder_script" "rex" {
   agent_id     = coder_agent.main.id
   display_name = "Rex"
@@ -634,7 +646,7 @@ resource "coder_script" "rex" {
 
   script = <<-EOT
     set -e
-    zsh -lc 'cd /home/user/workspace && rex server start --tailscale --tailscale-control-url https://headscale.theg.house --tailscale-hostname ${data.coder_workspace.me.name}'
+    zsh -lc 'cd /home/user/workspace && rex server start${var.rex_tailscale_control_url == "" ? "" : " --tailscale --tailscale-control-url ${var.rex_tailscale_control_url} --tailscale-hostname ${data.coder_workspace.me.name}"}'
   EOT
 }
 
