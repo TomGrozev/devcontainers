@@ -41,7 +41,7 @@ variable "NVIM_VERSION" {
 }
 // renovate: datasource=github-releases depName=dandavison/delta extractVersion=^(?<version>.*)$
 variable "DELTA_VERSION" {
-  default = "0.24.0"
+  default = "0.25.0"
 }
 // renovate: datasource=github-releases depName=BurntSushi/ripgrep extractVersion=^(?<version>.*)$
 variable "RIPGREP_VERSION" {
