@@ -103,7 +103,7 @@ variable "FORGEJO_CLI_VERSION" {
 // stable release exists). registryUrls live in .github/renovate.json.
 // renovate: datasource=deb depName=rex
 variable "REX_VERSION" {
-  default = "1.1.0~alpha.3518"
+  default = "1.1.0~alpha.3536"
 }
 
 // renovate: datasource=rust-version depName=rust
