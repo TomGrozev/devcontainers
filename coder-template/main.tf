@@ -651,8 +651,18 @@ resource "coder_app" "ompweb" {
 # sign-in; Rex takes the key only through --tailscale-auth-key-file, not from
 # TS_AUTHKEY. The key stays out of ~/.config/rex: the dotfiles install links
 # that directory into its checkout and cleans untracked files there, deleting
-# the key before Rex reads it. The login shell gives the server, and so every
-# Rex session, the same env as zsh.
+# the key before Rex reads it.
+#
+# A new Rex server keeps only a minimal env (HOME, PATH, LANG, TZ, SHELL, USER),
+# so the container env set here and in the image never reaches Rex panes
+# unless named with --env. Only static, non-secret vars pass: DEVCONTAINER
+# (dotfiles mode detection, which picks the omp sandbox), R3_URL, and the
+# image toolchain homes. Rex skips a name that is unset, so one list covers
+# every image. Coder's agent token, git helpers and secrets stay out of the
+# long-lived server env every pane inherits; omp reads its provider keys from
+# files under ~/.config/omp-agent.
+# ponytail: the toolchain homes mirror the image ENV lines by hand; a new image
+# ENV var needs adding here.
 resource "coder_script" "rex" {
   agent_id     = coder_agent.main.id
   display_name = "Rex"
@@ -661,10 +671,14 @@ resource "coder_script" "rex" {
 
   script = <<-EOT
     set -e
+    env_flags=
+    for name in DEVCONTAINER R3_URL NPM_CONFIG_PREFIX MIX_HOME HEX_HOME RUSTUP_HOME CARGO_HOME; do
+      env_flags="$env_flags --env $name"
+    done
     key=/home/user/.local/state/rex/ts-authkey
     key_flag=
     if [ -s "$key" ]; then key_flag=" --tailscale-auth-key-file $key"; fi
-    zsh -lc "cd /home/user/workspace && rex server start${var.rex_tailscale_control_url == "" ? "" : " --tailscale --tailscale-control-url ${var.rex_tailscale_control_url} --tailscale-hostname ${local.rex_tailnet_hostname}$key_flag"}"
+    zsh -lc "cd /home/user/workspace && rex server start$env_flags${var.rex_tailscale_control_url == "" ? "" : " --tailscale --tailscale-control-url ${var.rex_tailscale_control_url} --tailscale-hostname ${local.rex_tailnet_hostname}$key_flag"}"
   EOT
 }
 
