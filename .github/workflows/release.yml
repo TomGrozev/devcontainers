@@ -15,8 +15,6 @@ jobs:
     runs-on: ubuntu-26.04
     outputs:
       release_tag: ${{ steps.bump.outputs.tag }}
-      has_changes: ${{ steps.changes.outputs.has_changes }}
-      has_major: ${{ steps.major.outputs.has_major }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -35,7 +33,7 @@ jobs:
           last_tag="$(git ls-remote --tags origin 'v[0-9]*.*.*' \
             | awk -F/ '{print $NF}' \
             | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
-            | sort -t. -k1,1n -k2,2n -k3,3n \
+            | sort -V \
             | tail -1)" || true
           last_tag="${last_tag:-}"
           if [[ -z "$last_tag" ]]; then
@@ -57,53 +55,16 @@ jobs:
         if: steps.changes.outputs.has_changes == 'true'
         uses: docker/setup-buildx-action@v4
 
-      - name: Detect major dependency updates
-        id: major
-        if: steps.changes.outputs.has_changes == 'true'
-        run: |
-          set -euo pipefail
-          last_tag="${{ steps.changes.outputs.last_tag }}"
-          if [[ -z "$last_tag" ]]; then
-            echo "has_major=0" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          # Read current versions from bake
-          bake_json="$(docker buildx bake elixir rust --print 2>/dev/null)"
-
-          # Check out the old tag's bake.hcl to compare versions
-          old_bake="$(git show "${last_tag}:docker-bake.hcl" 2>/dev/null || echo "{}")"
-
-          has_major=0
-          for dep in NVIM_VERSION DELTA_VERSION RIPGREP_VERSION BAT_VERSION NODE_VERSION RUST_VERSION; do
-            new_ver="$(echo "$bake_json" | jq -r ".target.elixir.args.${dep} // .target.rust.args.${dep} // \"\"")"
-            old_ver="$(echo "$old_bake" | grep -oP "${dep}\s*=\s*\"[^\"]*\"|${dep}\s*default\s*=\s*\"[^\"]*\"" | grep -oP '"[^"]*"' | tr -d '"' | head -1 || echo "")"
-            [[ -z "$new_ver" || -z "$old_ver" ]] && continue
-            on="${old_ver#v}"; nn="${new_ver#v}"
-            o_maj="${on%%.*}"; n_maj="${nn%%.*}"
-            if [[ "$o_maj" =~ ^[0-9]+$ ]] && [[ "$n_maj" =~ ^[0-9]+$ ]]; then
-              if (( n_maj > o_maj )); then
-                has_major=1
-                echo "::warning::Major dependency update detected: $dep $old_ver -> $new_ver"
-              fi
-            fi
-          done
-          echo "has_major=$has_major" >> "$GITHUB_OUTPUT"
-
-      - name: Compute next minor tag
+      - name: Compute next tag
         id: bump
-        if: steps.changes.outputs.has_changes == 'true' && steps.major.outputs.has_major == '0'
+        if: steps.changes.outputs.has_changes == 'true'
         run: |
           set -euo pipefail
           last_tag="${{ steps.changes.outputs.last_tag }}"
           if [[ -z "$last_tag" ]]; then
             new_tag="v0.1.0"
           else
-            v="${last_tag#v}"
-            maj="$(echo "$v" | cut -d. -f1)"
-            min="$(echo "$v" | cut -d. -f2)"
-            min=$(( ${min:-0} + 1 ))
-            new_tag="v${maj}.${min}.0"
+            new_tag="$(./scripts/next-version.sh "$last_tag")"
           fi
 
           # Refuse to re-create a tag that exists on the remote but was not seen
@@ -116,13 +77,13 @@ jobs:
           echo "New release tag: $new_tag"
 
       - name: Refresh README version table
-        if: steps.changes.outputs.has_changes == 'true' && steps.major.outputs.has_major == '0'
+        if: steps.changes.outputs.has_changes == 'true'
         run: |
           set -euo pipefail
           ./scripts/gen-readme-versions.sh
 
       - name: Commit README update and create git tag
-        if: steps.changes.outputs.has_changes == 'true' && steps.major.outputs.has_major == '0'
+        if: steps.changes.outputs.has_changes == 'true'
         run: |
           set -euo pipefail
           new_tag="${{ steps.bump.outputs.tag }}"
@@ -193,9 +154,4 @@ jobs:
     runs-on: ubuntu-26.04
     steps:
       - name: Explain skip
-        run: |
-          if [[ "${{ needs.release.outputs.has_changes }}" != "true" ]]; then
-            echo "No image-relevant changes since the last release tag; nothing to release."
-          else
-            echo "::warning::Major dependency update(s) detected since last tag. Skipping automated release; please cut a manual release/tag."
-          fi
+        run: echo "No image-relevant changes since the last release tag; nothing to release."
