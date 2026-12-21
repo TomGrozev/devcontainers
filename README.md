@@ -67,6 +67,25 @@ The agent layer is language-independent: one Dockerfile and one Kelos entrypoint
 
 Each image has a **train tag** (`vX.Y.Z`) — immutable, guarantees all five images share the same base layers from the same build run. **Toolchain tags** are moving and describe what's inside.
 
+### Version numbers
+
+A scheduled workflow releases every Monday when the images changed since the last tag. `scripts/next-version.sh` picks the next version, and the largest change decides it:
+
+| Change since the last tag | Bump |
+| --- | --- |
+| Patch or minor update of a tool (omp, delta, Bun, Neovim and so on) | patch |
+| Patch update of Elixir, OTP, Rust or Node.js, or a newer Ubuntu point release | patch |
+| Any other commit to the images, such as `fix:` | patch |
+| Minor or major update of Elixir, OTP, Rust or Node.js | minor |
+| Major update of a tool, or a new Ubuntu release | minor |
+| A version pin added to or removed from `docker-bake.hcl` | minor |
+| A `feat:` commit to the images | minor |
+| A breaking commit to the images, marked with `!` (such as `feat!:`) | minor on 0.x, major from v1.0.0 |
+
+A dependency update never bumps the major version. To leave 0.x, push a `v1.0.0` tag by hand; later releases continue from it.
+
+To preview the next version, run `./scripts/next-version.sh <last tag>`. It prints the reasons as well.
+
 ### `devcontainer-base`
 
 | Tag | Immutable | Answers |
