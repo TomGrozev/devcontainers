@@ -69,7 +69,7 @@ Each image has a **train tag** (`vX.Y.Z`) — immutable, guarantees all five ima
 
 ### Version numbers
 
-A scheduled workflow releases every Monday when the images changed since the last tag. `scripts/next-version.sh` picks the next version, and the largest change decides it:
+A scheduled workflow releases nightly when the images changed since the last tag. `scripts/next-version.sh` picks the next version, and the largest change decides it:
 
 | Change since the last tag | Bump |
 | --- | --- |
