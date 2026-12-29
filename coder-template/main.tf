@@ -27,7 +27,7 @@ variable "use_kubeconfig" {
 
 variable "namespace" {
   type        = string
-  default     = "dev"
+  default     = "coder-workspaces"
   description = "Kubernetes namespace for workspace resources."
 }
 
@@ -388,6 +388,9 @@ resource "kubernetes_deployment_v1" "main" {
       }
 
       spec {
+        # Workspace pods need no Kubernetes API access: no ServiceAccount token.
+        automount_service_account_token = false
+
         # Pod-level security context (rootless)
         security_context {
           run_as_user            = 1000
@@ -483,8 +486,9 @@ resource "kubernetes_deployment_v1" "main" {
           }
 
           # Shared r3 API key, from a Secret that is minted and sealed after
-          # the r3 server is deployed. optional = true lets workspaces start
-          # before it exists; the startup script then skips r3 login.
+          # the r3 server is deployed in the workspace namespace (var.namespace).
+          # optional = true lets workspaces start before it exists; the startup
+          # script then skips r3 login.
           env {
             name = "R3_API_KEY"
             value_from {
