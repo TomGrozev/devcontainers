@@ -29,7 +29,7 @@ Variables are set at template build time (not at workspace creation). They confi
 | Variable         | Type   | Default | Description                                                                                                                    |
 | ---------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | `use_kubeconfig` | bool   | `false` | Controls the `kubernetes` provider `config_path`. Set `true` if the Coder host runs outside the cluster and `~/.kube/config` is present. When `false` the provider uses in-cluster auth. |
-| `namespace`      | string | `user`   | Kubernetes namespace where the PVC and Deployment are created.                                                                 |
+| `namespace`      | string | `coder-workspaces` | Kubernetes namespace where the PVC and Deployment are created.                                                                 |
 | `r3_url`         | string | `""` | r3 server URL workspaces register as clients of. Leave empty to skip r3 client setup.                                       |
 | `rex_tailscale_control_url` | string | `""` | Tailscale control server, such as a Headscale URL, that each workspace's Rex server joins as device `coder-<owner>-<workspace>` (lowercased, cut to 63 characters). Leave empty to keep Rex off the tailnet. |
 
@@ -57,7 +57,7 @@ Parameters are configurable from the Coder UI at workspace creation or (for muta
 | `coder_agent.main`                        | Registers the Coder agent in the workspace. Works in `/home/user/workspace`.                                                                                                                                                                        |
 | `coder_agent.main.startup_script`         | Inlines first-time setup: creates `/home/user/{workspace,.local/bin,.local/share,.config,.ssh}`, sets global git identity if not already configured, runs the language-specific `bootstrap.sh` if present, clones a repo if set, hard-syncs dotfiles to their upstream branch before applying via `coder dotfiles`, removes the legacy `tau-mirror` omp extension from older PVCs, and logs the workspace into r3 as a client (non-fatal; skipped when `R3_URL` or `R3_API_KEY` is empty). captain-miao config is dotfiles-owned. |
 | `kubernetes_persistent_volume_claim_v1.home` | Persistent `/home/user` across workspace restarts. Labelled with Coder workspace, user, and resource metadata.                                                                                                                                  |
-| `kubernetes_deployment_v1.main`           | Runs the container rootless (UID/GID 1000, all capabilities dropped, seccomp `RuntimeDefault`), uses `Recreate` strategy, applies pod anti-affinity, and sets CPU/memory requests and limits from the `cpu`/`memory` parameters.                    |
+| `kubernetes_deployment_v1.main`           | Runs the container rootless (UID/GID 1000, all capabilities dropped, seccomp `RuntimeDefault`), uses `Recreate` strategy, applies pod anti-affinity, runs with `automountServiceAccountToken: false` (no Kubernetes service account token mounted), and sets CPU/memory requests and limits from the `cpu`/`memory` parameters.                    |
 | `coder_script.zellij_web`                 | On-start script that runs under `zsh` (so `~/.zshenv` is sourced and its environment — the proper omp environment — is inherited by the daemon), then mints a zellij web login token once (stored on the PVC) and daemonizes `zellij web` on loopback `:8082` for mobile browser access.                        |
 | `coder_script.ompweb`                     | On-start script that prefetches ompweb's omp runner (`npx -y @kahme247/ompweb fetch-omp` without `OMP_WEB_OMP_BIN`) and daemonizes the ompweb server via `npx -y @kahme247/ompweb` (npm cache on PVC) under `zsh` (inheriting `~/.zshenv` PATH and an optional `OMP_WEB_OMP_BIN` override). Runs once at boot. |
 | `coder_app.ompweb`                        | Proxies the ompweb browser UI for omp via subdomain (`http://localhost:30177`). Healthy while the ompweb daemon is running. Healthcheck at `/api/home`.                                                                                                |
@@ -79,7 +79,7 @@ The following environment variables are set in the workspace container:
 | `DEVCONTAINER`   | `"true"`                       | Container detection used by dotfiles. |
 | `CODER_CONFIG_DIR` | `/home/user/.config/coderv2`  | Coder CLI global config dir; `coder dotfiles` keeps its checkout at `<dir>/dotfiles`. |
 | `R3_URL`         | `var.r3_url` (present only when non-empty) | r3 server URL the workspace registers as a client of; omitted entirely when `r3_url` is empty. |
-| `R3_API_KEY`     | Secret `r3-workspace-credentials` (namespace `dev`, key `api-key`) | Shared r3 API key, piped to `r3 login` at startup. The Secret is optional: until it exists the value is empty and the startup login is skipped. |
+| `R3_API_KEY`     | Secret `r3-workspace-credentials` (namespace `coder-workspaces`, key `api-key`) | Shared r3 API key, piped to `r3 login` at startup. The Secret is optional: until it exists the value is empty and the startup login is skipped. |
 
 The container's working directory is `/home/user`, the home volume's mount point, and the image's `WORKDIR` is the same. The startup script creates `/home/user/workspace` as `user`, and zsh starts there. A working directory that does not exist yet is created by the container runtime as `root`, after the volume is mounted, so pointing it at `~/workspace` leaves a directory `user` cannot write to on a fresh volume. Template versions before 2026-10-25 did that, and the root-owned directory stays on the volume. The startup script repairs it on the next start: it renames the old directory, creates a new one as `user`, moves the contents across, and removes the old one. If a step fails it logs a warning and leaves the rest in `/home/user/workspace.root-owned`.
 
@@ -111,7 +111,7 @@ Everything serving over HTTP binds loopback only and is reached through Coder's 
 
 When `r3_url` is set, every workspace registers itself as a client of that r3 server:
 
-- **One shared key.** All workspaces use the same r3 API key, from the `r3-workspace-credentials` Secret (namespace `dev`, key `api-key`). r3 is single-owner, so every key is owner-equivalent; revoking it cuts off all workspaces until a new key is sealed.
+- **One shared key.** All workspaces use the same r3 API key, from the `r3-workspace-credentials` Secret (namespace `coder-workspaces`, key `api-key`). r3 is single-owner, so every key is owner-equivalent; revoking it cuts off all workspaces until a new key is sealed.
 - **Deployment-managed Secret.** The deployment creates the Secret, for example as a SealedSecret. It is optional from the workspace's point of view: until it exists, `R3_API_KEY` is empty and the startup r3 login is skipped.
 - **Persistence.** r3 credentials live under `~/.config/r3` on the home PVC, so a workspace stays logged in across restarts.
 
